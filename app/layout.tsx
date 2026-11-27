@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI 文生图 · MiniMax",
-  description: "基于 MiniMax 的 AI 生图工具：文字或图片生成新图，并支持图生视频。",
+  title: "Visual Gen · MiniMax",
+  description: "基于 MiniMax 的图片与视频生成工具：文生图、图生图、图生视频、视频续生，并支持宠物 AI 分身。",
 };
 
 export const viewport: Viewport = {

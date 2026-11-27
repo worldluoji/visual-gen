@@ -110,7 +110,7 @@ describe("localReferenceToDataUrl", () => {
   let dir: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-storage-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-storage-"));
   });
 
   afterEach(async () => {
@@ -177,7 +177,7 @@ describe("readHistory / appendHistory", () => {
   let file: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-history-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-history-"));
     file = join(dir, "history.json");
   });
 
@@ -236,7 +236,7 @@ describe("attachVideoToHistory", () => {
   let file: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-attach-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-attach-"));
     file = join(dir, "history.json");
   });
 
@@ -342,7 +342,7 @@ describe("attachVideoTaskToHistory", () => {
   let file: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-task-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-task-"));
     file = join(dir, "history.json");
   });
 
@@ -447,7 +447,7 @@ describe("clearVideoTaskFromHistory", () => {
   let file: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-clear-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-clear-"));
     file = join(dir, "history.json");
   });
 
@@ -506,7 +506,7 @@ describe("deleteHistoryEntry", () => {
   let genDir: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-del-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-del-"));
     file = join(dir, "history.json");
     genDir = join(dir, "generated");
     await mkdir(genDir, { recursive: true });
@@ -630,7 +630,7 @@ describe("appendHistory 截断文件清理", () => {
   let genDir: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-trunc-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-trunc-"));
     file = join(dir, "history.json");
     genDir = join(dir, "generated");
     await mkdir(genDir, { recursive: true });
@@ -757,7 +757,7 @@ describe("saveDataUrlImage", () => {
   let dir: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-dataurl-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-dataurl-"));
   });
 
   afterEach(async () => {
@@ -809,7 +809,7 @@ describe("resolveHistoryReference", () => {
   let dir: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-ref-hist-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-ref-hist-"));
   });
 
   afterEach(async () => {
@@ -910,7 +910,7 @@ describe("setHistoryPin", () => {
   let file: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-pin-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-pin-"));
     file = join(dir, "history.json");
   });
 
@@ -967,7 +967,7 @@ describe("appendHistory 置顶截断", () => {
   let genDir: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-pin-trunc-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-pin-trunc-"));
     file = join(dir, "history.json");
     genDir = join(dir, "generated");
     await mkdir(genDir, { recursive: true });

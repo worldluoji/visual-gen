@@ -102,3 +102,4 @@
    - 数据隔离：data/pets.json 独立于历史；媒体命名 pet-{id}-{kind}-{seq}.{ext} 不被历史清理正则 \d+-\d+ 命中；与生图共用每日额度（图片 200 / 视频 30）与并发上限 2（lib/pet-quota.ts）
    - 测试先行：lib/pet-templates.test.ts（模板/动作表、预生成集合、文案）、lib/pet-clarity.test.ts（灰度权重、纯色/棋盘/噪声方差、阈值表）、lib/pets.test.ts（makePet/findPet、媒体命名与路径穿越、损坏文件、upsert 与各类状态更新、本地转 Data URL、URL 扩展名）表格驱动；Red 3 文件失败→Green，vitest 319 全绿、tsc/lint/build 通过；README 同步
    - 已知边界：本地文件部署到 Serverless 会丢，公网裂变需对象存储+DB；分享链接无鉴权；宠物数据无锁读改写；跨模板只保证神似）
+- 18. 项目改名 visual-gen ✅（已完成：仓库目录、package.json / package-lock.json、README / AGENTS / constitution 标题、页面 metadata 与首页标题同步；git remote 指向 visual-gen；localStorage 三键刻意保留 image-gen: 前缀，避免用户已有参数与草稿丢失）

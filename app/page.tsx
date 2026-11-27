@@ -758,7 +758,7 @@ export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
       <h1 className="text-2xl font-semibold tracking-tight">
-        AI 文生图 <span className="text-base font-normal text-zinc-500">MiniMax</span>
+        Visual Gen <span className="text-base font-normal text-zinc-500">MiniMax</span>
       </h1>
 
       <Link

@@ -22,6 +22,7 @@ import {
   type VideoResolution,
 } from "./video";
 
+// 项目改名 visual-gen 后仍沿用旧前缀：改动会让用户已有的参数与草稿丢失，不做迁移
 export const IMAGE_PREFS_KEY = "image-gen:image-prefs";
 export const VIDEO_PREFS_KEY = "image-gen:video-prefs";
 export const DRAFT_KEY = "image-gen:prompt-draft";

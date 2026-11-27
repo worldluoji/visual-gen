@@ -121,7 +121,7 @@ describe("recordUsage / readToday", () => {
   let file: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "image-gen-usage-"));
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-usage-"));
     file = join(dir, "usage.json");
   });
 
