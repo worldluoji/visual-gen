@@ -103,3 +103,7 @@
    - 测试先行：lib/pet-templates.test.ts（模板/动作表、预生成集合、文案）、lib/pet-clarity.test.ts（灰度权重、纯色/棋盘/噪声方差、阈值表）、lib/pets.test.ts（makePet/findPet、媒体命名与路径穿越、损坏文件、upsert 与各类状态更新、本地转 Data URL、URL 扩展名）表格驱动；Red 3 文件失败→Green，vitest 319 全绿、tsc/lint/build 通过；README 同步
    - 已知边界：本地文件部署到 Serverless 会丢，公网裂变需对象存储+DB；分享链接无鉴权；宠物数据无锁读改写；跨模板只保证神似）
 - 18. 项目改名 visual-gen ✅（已完成：仓库目录、package.json / package-lock.json、README / AGENTS / constitution 标题、页面 metadata 与首页标题同步；git remote 指向 visual-gen；localStorage 三键刻意保留 image-gen: 前缀，避免用户已有参数与草稿丢失）
+- 19. 开源声明 ✅（已完成：
+   - 新增 LICENSE 文件（MIT 许可证全文，Copyright (c) 2026 worldluoji）；package.json 增 `license: "MIT"` 字段
+   - README 新增「开源声明」节，说明许可证、授予权利与「按原样提供」免责条款，并链接 LICENSE；保留 `private: true`（仅阻止 npm 发布，不影响 GitHub 开源）
+   - 纯法律/文档改动，无逻辑单元，不新增单测（同第 9 条口径）；宪法第四条要求同步 README / spec）
