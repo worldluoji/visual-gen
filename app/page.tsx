@@ -30,6 +30,7 @@ import {
   STYLE_MAX_LENGTH,
   STYLE_PRESETS,
   STYLE_SAMPLE_IMAGES,
+  composePrompt,
   type Area,
   type AspectRatio,
   type Model,
@@ -95,6 +96,7 @@ interface GenerateRequest {
   n: number;
   style: string;
   images?: string[];
+  disablePromptEnhanced?: boolean;
 }
 
 export default function Home() {
@@ -112,9 +114,11 @@ export default function Home() {
   const [refImage, setRefImage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [polishLoading, setPolishLoading] = useState(false);
-  // 润色前原文，非 null 时展示「撤销润色」；任何手动/模板改写均清除
-  const [prePolishPrompt, setPrePolishPrompt] = useState<string | null>(null);
+  const [enhanceLoading, setEnhanceLoading] = useState(false);
+  // 增强前原文，非 null 时展示「撤销增强」；任何手动/模板改写均清除
+  const [preEnhancePrompt, setPreEnhancePrompt] = useState<string | null>(null);
+  // 当前 prompt 是增强结果时非空：提交走两步生成（不再注入风格、关闭内置增强）
+  const [enhancedPrompt, setEnhancedPrompt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [images, setImages] = useState<GeneratedImage[]>([]);
   const [failedCount, setFailedCount] = useState(0);
@@ -216,7 +220,8 @@ export default function Home() {
 
   function updatePrompt(value: string) {
     setPrompt(value);
-    setPrePolishPrompt(null);
+    setPreEnhancePrompt(null);
+    setEnhancedPrompt(null);
   }
 
   useEffect(() => {
@@ -314,14 +319,20 @@ export default function Home() {
       setError("请输入图片描述");
       return;
     }
+    // 增强结果已含风格描述且与当前文本一致时，走两步生成：不再注入风格、关闭内置增强
+    const isEnhanced = enhancedPrompt !== null && prompt === enhancedPrompt;
     void runGeneration({
       prompt,
       model,
       aspectRatio,
       area,
       n,
-      style:
-        styleChoice === CUSTOM_STYLE ? customStyle.trim() : styleChoice,
+      style: isEnhanced
+        ? ""
+        : styleChoice === CUSTOM_STYLE
+          ? customStyle.trim()
+          : styleChoice,
+      ...(isEnhanced ? { disablePromptEnhanced: true } : {}),
       ...(refImage ? { images: [refImage] } : {}),
     });
   }
@@ -332,27 +343,35 @@ export default function Home() {
     }
   }
 
-  async function handlePolish() {
+  async function handleEnhance() {
     setError(null);
-    setPolishLoading(true);
+    setEnhanceLoading(true);
     try {
-      const res = await fetch("/api/polish", {
+      const effectiveStyle =
+        styleChoice === CUSTOM_STYLE ? customStyle.trim() : styleChoice;
+      const res = await fetch("/api/enhance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({
+          // 连风格一起送增强，增强结果里自然保留风格意图
+          prompt: composePrompt(prompt, effectiveStyle),
+          aspectRatio,
+          ...(refImage ? { images: [refImage] } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? `请求失败 (HTTP ${res.status})`);
       } else {
-        setPrePolishPrompt(prompt);
+        setPreEnhancePrompt(prompt);
+        setEnhancedPrompt(data.prompt);
         setPrompt(data.prompt);
         void refreshUsage();
       }
     } catch {
       setError("网络错误，请稍后重试");
     } finally {
-      setPolishLoading(false);
+      setEnhanceLoading(false);
     }
   }
 
@@ -762,29 +781,36 @@ export default function Home() {
             {prompt.length}/{IMAGE_PROMPT_MAX_LENGTH} · Ctrl/⌘+Enter 生成
           </span>
           <div className="flex gap-2">
-          {prePolishPrompt !== null && (
+          {preEnhancePrompt !== null && (
             <button
               type="button"
               disabled={loading}
               onClick={() => {
-                setPrompt(prePolishPrompt);
-                setPrePolishPrompt(null);
+                setPrompt(preEnhancePrompt);
+                setPreEnhancePrompt(null);
+                setEnhancedPrompt(null);
               }}
               className="rounded-full border border-zinc-300 px-3 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
             >
-              撤销润色
+              撤销增强
             </button>
           )}
           <button
             type="button"
-            disabled={!prompt.trim() || loading || polishLoading}
-            onClick={() => void handlePolish()}
+            disabled={!prompt.trim() || loading || enhanceLoading}
+            onClick={() => void handleEnhance()}
             className="rounded-full border border-zinc-300 px-3 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
           >
-            {polishLoading ? "润色中…" : "AI 润色"}
+            {enhanceLoading ? "增强中…" : "H3 增强"}
           </button>
           </div>
         </div>
+
+        {enhancedPrompt !== null && (
+          <span className="-mt-2 text-xs text-green-600 dark:text-green-400">
+            已增强 · 生成时不再重复计费
+          </span>
+        )}
 
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -1374,7 +1400,7 @@ export default function Home() {
 
       {usage && (
         <footer className="text-center text-xs text-zinc-500">
-          今日：图片 {usage.images} · 视频 {usage.videos} · 润色 {usage.polishes}
+          今日：图片 {usage.images} · 视频 {usage.videos} · 增强 {usage.polishes}
         </footer>
       )}
 

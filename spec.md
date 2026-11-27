@@ -86,3 +86,9 @@
   - 响应与错误：parseResponse 改读 data[] 逐项 url/error + usage.generated_images，部分失败按 data 长度计失败数；顶层 error 与 data[].error.code 经 openAIError 从 message 末尾括号提取错误码映射中文；baseRespError 保留给视频/文本接口；requestMiniMax 对 HTTP 非 2xx 解析错误体；生图超时独立 IMAGE_TIMEOUT_MS=600s（通用 120s 不变，避免影响视频轮询）
   - 前端与兼容：模型/面积/数量/字数 UI 同步；历史载入时非法旧模型名回退默认模型；gen-style-samples 脚本迁到新模型
   - 测试先行：lib/minimax.test.ts 重写表驱动（端点分流、请求体、逐项失败、错误映射、validate 新边界），prefs 新增 area/n=10/32000 草稿用例，storage 与模板测试模型名更新；Red 44 例→Green，vitest 259 全绿、tsc/lint/build 通过；README 同步）
+- 16. H3 官方 Prompt 增强与两步生成 ✅（已完成，取代第 7 条 AI 润色、第 15 条 PROMPT_MAX_LENGTH 说明：
+  - lib/enhance.ts（替换 lib/polish.ts）：POST /v1/h3_image_context_ir，仅 MiniMax-H3-Image 支持；buildEnhanceRequest 传 prompt + aspect_ratio（不覆盖用户选择）+ 可选 images（走图片编辑增强），parseEnhanceResponse 校验 revised_prompt 并用 openAIError 映射错误；600s 超时
+  - POST /api/enhance（替换 /api/polish）：prompt/宽高比/参考图校验、本地参考图转 Data URL、成功后记 polishes 用量（页脚文案改「增强」）；图生图增强仅作预览，因图片编辑始终内置增强
+  - 两步生成：前端「H3 增强」把 composePrompt 后的 prompt 与当前参考图送增强，成功保存原文与增强态；提交时若文本仍为增强结果则 style 置空并带 disablePromptEnhanced，buildRequestBody 据此不注入风格且传 disable_prompt_enhanced=true，不再重复计费；手动编辑/模板/载入参数/撤销均清增强态
+  - 删除 lib/polish.ts、lib/polish.test.ts、app/api/polish/route.ts；移除 PROMPT_MAX_LENGTH，相关测试改挂 IMAGE_PROMPT_MAX_LENGTH
+  - 测试先行：lib/enhance.test.ts 表驱动（请求构造文生图/带图、响应正常/错误/空/超长、校验 8 例）+ minimax 两步生成请求体用例；Red→Green，vitest 265 全绿、tsc/lint/build 通过；README 同步）

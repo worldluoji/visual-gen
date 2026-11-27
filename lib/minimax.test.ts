@@ -9,7 +9,6 @@ import {
   MODELS,
   MODEL_DESCRIPTIONS,
   N_MAX,
-  PROMPT_MAX_LENGTH,
   REFERENCE_MAX_BYTES,
   STYLE_MAX_LENGTH,
   STYLE_PRESETS,
@@ -180,6 +179,23 @@ describe("buildRequestBody", () => {
         area: "4K",
         n: 1,
         response_format: "url",
+      },
+    },
+    {
+      name: "两步生成： prompt 原样发送并关闭内置增强",
+      params: makeParams({
+        prompt: "增强后的描述",
+        style: "日漫",
+        disablePromptEnhanced: true,
+      }),
+      want: {
+        model: "MiniMax-H3-Image",
+        prompt: "增强后的描述",
+        aspect_ratio: "1:1",
+        area: "4K",
+        n: 1,
+        response_format: "url",
+        disable_prompt_enhanced: true,
       },
     },
     {
@@ -355,11 +371,6 @@ describe("validateParams", () => {
       wantNull: true,
     },
     {
-      name: "润色上限仍是 1500，与生图上限分离",
-      params: makeParams(),
-      wantNull: true,
-    },
-    {
       name: "非法模型被拒",
       params: makeParams({ model: "image-01" as (typeof MODELS)[number] }),
       wantNull: false,
@@ -468,10 +479,8 @@ describe("validateParams", () => {
 });
 
 describe("常量关系", () => {
-  it("生图上限 32000、润色仍 1500，面积档位含默认 4K", () => {
+  it("生图 prompt 上限为 32000，面积档位含默认 4K", () => {
     expect(IMAGE_PROMPT_MAX_LENGTH).toBe(32000);
-    expect(PROMPT_MAX_LENGTH).toBe(1500);
-    expect(IMAGE_PROMPT_MAX_LENGTH).toBeGreaterThan(PROMPT_MAX_LENGTH);
     expect(AREAS).toContain("4K");
   });
 });

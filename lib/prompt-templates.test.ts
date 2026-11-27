@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PROMPT_MAX_LENGTH } from "./minimax";
+import { IMAGE_PROMPT_MAX_LENGTH } from "./minimax";
 import {
   PROMPT_TEMPLATES,
   RECENT_PROMPTS_MAX,
@@ -75,7 +75,7 @@ describe("PROMPT_TEMPLATES", () => {
     for (const t of PROMPT_TEMPLATES) {
       expect(t.label.trim()).not.toBe("");
       expect(t.prompt.trim().length).toBeGreaterThan(0);
-      expect(t.prompt.length).toBeLessThanOrEqual(PROMPT_MAX_LENGTH);
+      expect(t.prompt.length).toBeLessThanOrEqual(IMAGE_PROMPT_MAX_LENGTH);
     }
   });
 });

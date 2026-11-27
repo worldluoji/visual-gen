@@ -1,9 +1,12 @@
 export const MINIMAX_BASE_URL = "https://api.minimaxi.com";
 export const IMAGE_GENERATIONS_PATH = "/v1/images/generations";
 export const IMAGE_EDITS_PATH = "/v1/images/edits";
+export const H3_IMAGE_CONTEXT_IR_PATH = "/v1/h3_image_context_ir";
 
 export const MODELS = ["MiniMax-H3-Image", "MiniMax-H3-Image-Highspeed"] as const;
 export type Model = (typeof MODELS)[number];
+// 单独的 Prompt 增强接口仅支持此模型（Highspeed 传入返回 400）
+export const ENHANCE_MODEL: Model = "MiniMax-H3-Image";
 
 export const MODEL_DESCRIPTIONS: Record<Model, string> = {
   "MiniMax-H3-Image": "质量更好",
@@ -25,9 +28,8 @@ export const AREAS = ["1K", "2K", "4K"] as const;
 export type Area = (typeof AREAS)[number];
 export const DEFAULT_AREA: Area = "4K";
 
-// 生图 prompt 上限来自 H3 接口；润色走文本模型，仍沿用 1500
+// H3 生图 prompt 上限（按 Unicode 字符计，不含首尾空白）
 export const IMAGE_PROMPT_MAX_LENGTH = 32_000;
-export const PROMPT_MAX_LENGTH = 1_500;
 export const N_MIN = 1;
 export const N_MAX = 10;
 // 通用请求超时（视频等旧接口沿用）；生图服务端最长等待 600 秒，单独放宽
@@ -146,6 +148,8 @@ export interface GenerationParams {
   style?: string;
   /** 参考图（HTTP URL 或 Data URL）；为空走文生图，非空走 /v1/images/edits */
   images?: string[];
+  /** 两步生成：prompt 已是增强结果，不再注入风格且关闭内置增强 */
+  disablePromptEnhanced?: boolean;
 }
 
 export function composePrompt(prompt: string, style?: string): string {
@@ -163,7 +167,7 @@ export interface GenerationResult {
   failedCount: number;
 }
 
-function validateImages(images: string[] | undefined): string | null {
+export function validateImages(images: string[] | undefined): string | null {
   if (!images || images.length === 0) {
     return null;
   }
@@ -223,12 +227,17 @@ export function validateParams(params: GenerationParams): string | null {
 export function buildRequestBody(params: GenerationParams): Record<string, unknown> {
   const body: Record<string, unknown> = {
     model: params.model,
-    prompt: composePrompt(params.prompt, params.style),
+    prompt: params.disablePromptEnhanced
+      ? params.prompt
+      : composePrompt(params.prompt, params.style),
     aspect_ratio: params.aspectRatio,
     area: params.area,
     n: params.n,
     response_format: "url",
   };
+  if (params.disablePromptEnhanced) {
+    body.disable_prompt_enhanced = true;
+  }
   if (params.images && params.images.length > 0) {
     body.images = params.images.map((image_url) => ({ image_url }));
   }
