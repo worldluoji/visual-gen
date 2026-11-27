@@ -25,21 +25,18 @@ import {
 // 模块级并发计数：单实例内存态，防误触连点而非刻意限流
 let inflight = 0;
 
-async function resolveSubjectReferences(
+async function resolveImages(
   params: GenerationParams,
 ): Promise<GenerationParams> {
-  if (!params.subjectReference) {
+  if (!params.images || params.images.length === 0) {
     return params;
   }
   const resolved = await Promise.all(
-    params.subjectReference.map(async (ref) => {
-      if (!isLocalGeneratedPath(ref.imageFile)) {
-        return ref;
-      }
-      return { ...ref, imageFile: await localReferenceToDataUrl(ref.imageFile) };
-    }),
+    params.images.map(async (image) =>
+      isLocalGeneratedPath(image) ? await localReferenceToDataUrl(image) : image,
+    ),
   );
-  return { ...params, subjectReference: resolved };
+  return { ...params, images: resolved };
 }
 
 export async function POST(request: Request) {
@@ -53,7 +50,7 @@ export async function POST(request: Request) {
   const rawParams = body as Partial<GenerationParams>;
   let params: GenerationParams;
   try {
-    params = await resolveSubjectReferences(rawParams as GenerationParams);
+    params = await resolveImages(rawParams as GenerationParams);
   } catch (err) {
     const message = err instanceof Error ? err.message : "参考图解析失败";
     return NextResponse.json({ error: message }, { status: 400 });
@@ -105,7 +102,7 @@ export async function POST(request: Request) {
 
     // 参考图入库用原始入参（本地路径直接保留；上传的 Data URL 落盘）；
     // 失败不阻断，仅丢参考图记录
-    const rawRefFile = rawParams.subjectReference?.[0]?.imageFile;
+    const rawRefFile = rawParams.images?.[0];
     let referenceImage: string | undefined;
     if (typeof rawRefFile === "string" && rawRefFile !== "") {
       try {
@@ -122,6 +119,7 @@ export async function POST(request: Request) {
       ...(params.style ? { style: params.style } : {}),
       model: params.model,
       aspectRatio: params.aspectRatio,
+      area: params.area,
       n: params.n,
       images,
       failedCount: result.failedCount,

@@ -12,7 +12,7 @@ function makeEntry(prompt: string): HistoryEntry {
     id: prompt,
     createdAt: 0,
     prompt,
-    model: "image-01",
+    model: "MiniMax-H3-Image",
     aspectRatio: "1:1",
     n: 1,
     images: [],

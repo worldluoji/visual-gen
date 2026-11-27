@@ -80,3 +80,9 @@
   - 根因：风格此前仅以「。画面风格：X」弱追加在 prompt 末尾，默认 image-01 模型对末尾短标签遵循度低，选动漫却出写实；上游原生 style 对象仅 image-01-live 生效且只有 4 种固定画风，无法覆盖本项目 16 种预设，故不走原生参数
   - 方案：lib/minimax.ts 新增 STYLE_PROMPTS（16 预设 → 中文风格名 + 英文锚定词，如「日漫」→「日式动漫风格，Japanese anime style, anime illustration, cel shading, vibrant colors」），composePrompt 改为把强化描述前置到 prompt 开头（自定义风格保留原文前置），使风格权重更高、不易被模型忽略
   - 测试先行：lib/minimax.test.ts 新增 composePrompt 表驱动 5 例（无风格原样/日漫与写实的中英锚定/自定义前置/16 预设均有更具体描述），更新 buildRequestBody 风格注入期望；Red 4 例→Green，vitest 240 全绿、tsc/lint/build 通过；README 同步）
+- 15. 迁移 MiniMax H3-Image 生图接口 ✅（已完成，取代第 1/2 条的模型与接口部分：
+  - 模型与端点：MODELS 改为 MiniMax-H3-Image / MiniMax-H3-Image-Highspeed；文生图 POST /v1/images/generations、带参考图走 POST /v1/images/edits（images: [{image_url}]，保持单图上传），imageEndpoint 按 images 分流
+  - 参数：prompt 上限 1500→32000（新增 IMAGE_PROMPT_MAX_LENGTH，PROMPT_MAX_LENGTH=1500 继续给润色用，草稿按 32000 回读）；n 1-9→1-10；新增 area 档位 1K/2K/4K（默认 4K，HistoryEntry.area 可选，偏好记忆同步）；参考图加 WebP、上限仍 10MB
+  - 响应与错误：parseResponse 改读 data[] 逐项 url/error + usage.generated_images，部分失败按 data 长度计失败数；顶层 error 与 data[].error.code 经 openAIError 从 message 末尾括号提取错误码映射中文；baseRespError 保留给视频/文本接口；requestMiniMax 对 HTTP 非 2xx 解析错误体；生图超时独立 IMAGE_TIMEOUT_MS=600s（通用 120s 不变，避免影响视频轮询）
+  - 前端与兼容：模型/面积/数量/字数 UI 同步；历史载入时非法旧模型名回退默认模型；gen-style-samples 脚本迁到新模型
+  - 测试先行：lib/minimax.test.ts 重写表驱动（端点分流、请求体、逐项失败、错误映射、validate 新边界），prefs 新增 area/n=10/32000 草稿用例，storage 与模板测试模型名更新；Red 44 例→Green，vitest 259 全绿、tsc/lint/build 通过；README 同步）

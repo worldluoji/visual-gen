@@ -17,17 +17,20 @@ import { extractLastFrame } from "@/lib/video-frame";
 import { VideoDialog, type VideoSubmitRequest } from "./video-dialog";
 import { Lightbox } from "./lightbox";
 import {
+  AREAS,
   ASPECT_RATIOS,
   CUSTOM_STYLE,
+  DEFAULT_AREA,
+  IMAGE_PROMPT_MAX_LENGTH,
   MODELS,
   MODEL_DESCRIPTIONS,
   N_MAX,
   N_MIN,
-  PROMPT_MAX_LENGTH,
   REFERENCE_MAX_BYTES,
   STYLE_MAX_LENGTH,
   STYLE_PRESETS,
   STYLE_SAMPLE_IMAGES,
+  type Area,
   type AspectRatio,
   type Model,
 } from "@/lib/minimax";
@@ -88,9 +91,10 @@ interface GenerateRequest {
   prompt: string;
   model: Model;
   aspectRatio: AspectRatio;
+  area: Area;
   n: number;
   style: string;
-  subjectReference?: { type: "character"; imageFile: string }[];
+  images?: string[];
 }
 
 export default function Home() {
@@ -99,6 +103,7 @@ export default function Home() {
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>(
     DEFAULT_IMAGE_PREFS.aspectRatio,
   );
+  const [area, setArea] = useState<Area>(DEFAULT_IMAGE_PREFS.area);
   const [n, setN] = useState(DEFAULT_IMAGE_PREFS.n);
   const [styleChoice, setStyleChoice] = useState(DEFAULT_IMAGE_PREFS.styleChoice);
   const [customStyle, setCustomStyle] = useState(DEFAULT_IMAGE_PREFS.customStyle);
@@ -176,6 +181,7 @@ export default function Home() {
       const prefs = parseImagePrefs(storageGet(IMAGE_PREFS_KEY));
       setModel(prefs.model);
       setAspectRatio(prefs.aspectRatio);
+      setArea(prefs.area);
       setN(prefs.n);
       setStyleChoice(prefs.styleChoice);
       setCustomStyle(prefs.customStyle);
@@ -193,9 +199,9 @@ export default function Home() {
     }
     storageSet(
       IMAGE_PREFS_KEY,
-      JSON.stringify({ model, aspectRatio, n, styleChoice, customStyle }),
+      JSON.stringify({ model, aspectRatio, area, n, styleChoice, customStyle }),
     );
-  }, [prefsReady, model, aspectRatio, n, styleChoice, customStyle]);
+  }, [prefsReady, model, aspectRatio, area, n, styleChoice, customStyle]);
 
   useEffect(() => {
     if (!prefsReady) {
@@ -250,9 +256,13 @@ export default function Home() {
       setRefImage(null);
       return;
     }
-    if (file.type !== "image/jpeg" && file.type !== "image/png") {
+    if (
+      file.type !== "image/jpeg" &&
+      file.type !== "image/png" &&
+      file.type !== "image/webp"
+    ) {
       setRefImage(null);
-      setError("参考图仅支持 JPG / PNG 格式");
+      setError("参考图仅支持 JPG / PNG / WebP 格式");
       return;
     }
     if (file.size > REFERENCE_MAX_BYTES) {
@@ -308,12 +318,11 @@ export default function Home() {
       prompt,
       model,
       aspectRatio,
+      area,
       n,
       style:
         styleChoice === CUSTOM_STYLE ? customStyle.trim() : styleChoice,
-      ...(refImage
-        ? { subjectReference: [{ type: "character" as const, imageFile: refImage }] }
-        : {}),
+      ...(refImage ? { images: [refImage] } : {}),
     });
   }
 
@@ -356,8 +365,14 @@ export default function Home() {
   function handleLoadEntry(entry: HistoryEntry) {
     setError(null);
     updatePrompt(entry.prompt);
-    setModel(entry.model);
+    // 旧记录可能存着已下线的模型名，载入时回退到当前默认
+    setModel(
+      (MODELS as readonly string[]).includes(entry.model)
+        ? entry.model
+        : DEFAULT_IMAGE_PREFS.model,
+    );
     setAspectRatio(entry.aspectRatio);
+    setArea(entry.area ?? DEFAULT_AREA);
     setN(entry.n);
     // 旧记录无参考图字段，也要清掉当前残留，避免「以为带了参考图」
     setRefImage(entry.referenceImage ?? null);
@@ -730,7 +745,7 @@ export default function Home() {
         <textarea
           value={prompt}
           onChange={(e) => updatePrompt(e.target.value)}
-          maxLength={PROMPT_MAX_LENGTH}
+          maxLength={IMAGE_PROMPT_MAX_LENGTH}
           rows={4}
           placeholder="描述你想生成的图片，例如：一只戴帽子的猫走在东京街头，赛博朋克风格"
           onKeyDown={(e) => {
@@ -744,7 +759,7 @@ export default function Home() {
 
         <div className="-mt-2 flex items-center justify-between">
           <span className="text-xs text-zinc-400">
-            {prompt.length}/{PROMPT_MAX_LENGTH} · Ctrl/⌘+Enter 生成
+            {prompt.length}/{IMAGE_PROMPT_MAX_LENGTH} · Ctrl/⌘+Enter 生成
           </span>
           <div className="flex gap-2">
           {prePolishPrompt !== null && (
@@ -831,6 +846,21 @@ export default function Home() {
               {ASPECT_RATIOS.map((r) => (
                 <option key={r} value={r}>
                   {r}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm text-zinc-700 dark:text-zinc-300">
+            尺寸档位
+            <select
+              value={area}
+              onChange={(e) => setArea(e.target.value as Area)}
+              className="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            >
+              {AREAS.map((a) => (
+                <option key={a} value={a}>
+                  {a}
                 </option>
               ))}
             </select>
@@ -959,12 +989,12 @@ export default function Home() {
             参考图（可选，上传后即为图生图）
             <input
               type="file"
-              accept="image/jpeg,image/png"
+              accept="image/jpeg,image/png,image/webp"
               onChange={handleFileSelect}
               className="text-sm text-zinc-600 file:mr-3 file:rounded-md file:border-0 file:bg-zinc-100 file:px-3 file:py-1.5 file:text-sm dark:text-zinc-400 dark:file:bg-zinc-800 dark:file:text-white"
             />
             <span className="text-xs text-zinc-500">
-              支持 JPG / PNG，小于 10MB；建议上传人物主体清晰的照片，以获得最佳效果
+              支持 JPG / PNG / WebP，小于 10MB；建议上传主体清晰的照片，以获得最佳效果
             </span>
           </label>
           {refImage && (

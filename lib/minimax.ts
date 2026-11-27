@@ -1,12 +1,13 @@
 export const MINIMAX_BASE_URL = "https://api.minimaxi.com";
-export const IMAGE_GENERATION_PATH = "/v1/image_generation";
+export const IMAGE_GENERATIONS_PATH = "/v1/images/generations";
+export const IMAGE_EDITS_PATH = "/v1/images/edits";
 
-export const MODELS = ["image-01", "image-01-live"] as const;
+export const MODELS = ["MiniMax-H3-Image", "MiniMax-H3-Image-Highspeed"] as const;
 export type Model = (typeof MODELS)[number];
 
 export const MODEL_DESCRIPTIONS: Record<Model, string> = {
-  "image-01": "质量更好",
-  "image-01-live": "生成更快",
+  "MiniMax-H3-Image": "质量更好",
+  "MiniMax-H3-Image-Highspeed": "生成更快",
 };
 
 export const ASPECT_RATIOS = [
@@ -20,10 +21,18 @@ export const ASPECT_RATIOS = [
 ] as const;
 export type AspectRatio = (typeof ASPECT_RATIOS)[number];
 
-export const PROMPT_MAX_LENGTH = 1500;
+export const AREAS = ["1K", "2K", "4K"] as const;
+export type Area = (typeof AREAS)[number];
+export const DEFAULT_AREA: Area = "4K";
+
+// 生图 prompt 上限来自 H3 接口；润色走文本模型，仍沿用 1500
+export const IMAGE_PROMPT_MAX_LENGTH = 32_000;
+export const PROMPT_MAX_LENGTH = 1_500;
 export const N_MIN = 1;
-export const N_MAX = 9;
+export const N_MAX = 10;
+// 通用请求超时（视频等旧接口沿用）；生图服务端最长等待 600 秒，单独放宽
 export const REQUEST_TIMEOUT_MS = 120_000;
+export const IMAGE_TIMEOUT_MS = 600_000;
 
 export const STYLE_PRESETS = [
   "电影",
@@ -54,8 +63,8 @@ export const STYLE_MAX_LENGTH = 100;
 export const CUSTOM_STYLE = "自定义";
 
 // 预设风格 -> 强化提示词：中文风格名 + 英文锚定词，前置到 prompt 开头。
-// 单纯把「画面风格：日漫」这类短标签追加在末尾约束力太弱（默认 image-01
-// 模型尤甚），模型容易忽略而退化成写实；前置 + 中英双语锚定可显著提升遵循度。
+// 单纯把「画面风格：日漫」这类短标签追加在末尾约束力太弱，模型容易忽略而退化成写实；
+// 前置 + 中英双语锚定可显著提升风格遵循度。
 export const STYLE_PROMPTS: Record<StylePreset, string> = {
   "电影": "电影感画面，cinematic, film still, dramatic lighting, movie scene",
   "写实": "写实摄影风格，photorealistic, realistic photography, lifelike detail",
@@ -75,13 +84,14 @@ export const STYLE_PROMPTS: Record<StylePreset, string> = {
   "概念艺术": "概念艺术风格，concept art, digital matte painting, detailed environment",
 };
 
-export const REFERENCE_SUBJECT_TYPES = ["character"] as const;
-export type SubjectType = (typeof REFERENCE_SUBJECT_TYPES)[number];
-
+// H3 参考图上限为 64MiB，前端沿用 10MB 更稳妥（是其合法子集）
 export const REFERENCE_MAX_BYTES = 10 * 1024 * 1024;
-const REFERENCE_FILE_RE = /^(https?:\/\/.+|data:image\/(jpeg|png);base64,.+)$/;
+export const REFERENCE_MAX_COUNT = 16;
+const REFERENCE_FILE_RE = /^(https?:\/\/.+|data:image\/(jpeg|png|webp);base64,.+)$/;
 
 const STATUS_CODE_MESSAGES: Record<number, string> = {
+  1000: "生成失败，请重试",
+  1001: "生成等待超时，请重试",
   1002: "触发限流，请稍后再试",
   1004: "账号鉴权失败，请检查 API Key (MINIMAX_API_KEY) 是否正确",
   1008: "账号余额不足，请充值后重试",
@@ -89,20 +99,53 @@ const STATUS_CODE_MESSAGES: Record<number, string> = {
   1027: "生成内容涉及敏感信息，请调整描述后重试",
   2013: "传入参数异常，请检查入参",
   2049: "无效的 API Key，请检查 MINIMAX_API_KEY 配置",
+  2053: "积分不足，请补充积分后重试",
+  2056: "套餐用量已达上限，请稍后再试",
+  2067: "套餐额度已用完，且未开启积分自动消耗",
+  2068: "当前套餐等级不支持该模型",
 };
 
-export interface SubjectReference {
-  type: SubjectType;
-  imageFile: string;
+// H3 错误为 OpenAI 风格：错误码在最末尾括号内，如 "rate limit exceeded(IPM) (1002)"
+const ERROR_CODE_RE = /\((\d{4})\)\s*$/;
+
+export interface MiniMaxBaseResp {
+  status_code?: number;
+  status_msg?: string;
+}
+
+/** 旧接口（视频/文本）base_resp.status_code 非 0 时返回中文 Error，正常返回 null */
+export function baseRespError(baseResp: MiniMaxBaseResp | undefined): Error | null {
+  if (!baseResp || baseResp.status_code === 0) {
+    return null;
+  }
+  const code = baseResp.status_code as number;
+  const mapped = STATUS_CODE_MESSAGES[code];
+  return new Error(
+    mapped ?? `MiniMax 返回错误 (code=${code}): ${baseResp.status_msg ?? "未知错误"}`,
+  );
+}
+
+/** H3 接口 OpenAI 风格错误对象 -> 中文 Error（错误码从 message 末尾括号提取） */
+export function openAIError(
+  error: { message?: string; http_code?: string; code?: string | number } | undefined,
+): Error {
+  const message = error?.message ?? "MiniMax 生图失败";
+  const match = ERROR_CODE_RE.exec(message);
+  const rawCode = match ? match[1] : error?.code;
+  const code = rawCode === undefined ? undefined : Number(rawCode);
+  const mapped = code === undefined || !Number.isFinite(code) ? undefined : STATUS_CODE_MESSAGES[code];
+  return new Error(mapped ?? message);
 }
 
 export interface GenerationParams {
   model: Model;
   prompt: string;
   aspectRatio: AspectRatio;
+  area: Area;
   n: number;
   style?: string;
-  subjectReference?: SubjectReference[];
+  /** 参考图（HTTP URL 或 Data URL）；为空走文生图，非空走 /v1/images/edits */
+  images?: string[];
 }
 
 export function composePrompt(prompt: string, style?: string): string {
@@ -120,39 +163,20 @@ export interface GenerationResult {
   failedCount: number;
 }
 
-export interface MiniMaxBaseResp {
-  status_code?: number;
-  status_msg?: string;
-}
-
-/** base_resp.status_code 非 0 时返回映射为中文信息的 Error，正常时返回 null */
-export function baseRespError(baseResp: MiniMaxBaseResp | undefined): Error | null {
-  if (!baseResp || baseResp.status_code === 0) {
+function validateImages(images: string[] | undefined): string | null {
+  if (!images || images.length === 0) {
     return null;
   }
-  const code = baseResp.status_code as number;
-  const mapped = STATUS_CODE_MESSAGES[code];
-  return new Error(
-    mapped ?? `MiniMax 返回错误 (code=${code}): ${baseResp.status_msg ?? "未知错误"}`,
-  );
-}
-
-function validateSubjectReference(
-  refs: SubjectReference[] | undefined,
-): string | null {
-  if (!refs || refs.length === 0) {
-    return null;
+  if (images.length > REFERENCE_MAX_COUNT) {
+    return `参考图最多 ${REFERENCE_MAX_COUNT} 张，当前 ${images.length} 张`;
   }
-  for (const ref of refs) {
-    if (!REFERENCE_SUBJECT_TYPES.includes(ref.type)) {
-      return `subject_reference type 必须是 ${REFERENCE_SUBJECT_TYPES.join(" / ")} 之一`;
+  for (const image of images) {
+    if (typeof image !== "string" || !REFERENCE_FILE_RE.test(image)) {
+      return "参考图必须是 http(s) URL 或 image/jpeg、image/png、image/webp 的 Base64 Data URL";
     }
-    if (typeof ref.imageFile !== "string" || !REFERENCE_FILE_RE.test(ref.imageFile)) {
-      return "subject_reference image_file 必须是 http(s) URL 或 image/jpeg、image/png 的 Base64 Data URL";
-    }
-    const base64Start = ref.imageFile.indexOf("base64,");
+    const base64Start = image.indexOf("base64,");
     if (base64Start >= 0) {
-      const base64Length = ref.imageFile.length - base64Start - "base64,".length;
+      const base64Length = image.length - base64Start - "base64,".length;
       const approxBytes = (base64Length * 3) / 4;
       if (approxBytes > REFERENCE_MAX_BYTES) {
         return `参考图不能超过 10MB，当前约 ${(approxBytes / 1024 / 1024).toFixed(1)}MB`;
@@ -166,22 +190,25 @@ export function validateParams(params: GenerationParams): string | null {
   if (typeof params.prompt !== "string" || params.prompt.trim() === "") {
     return "prompt 不能为空";
   }
-  if (params.prompt.length > PROMPT_MAX_LENGTH) {
-    return `prompt 最长 ${PROMPT_MAX_LENGTH} 字符，当前 ${params.prompt.length}`;
+  if (params.prompt.length > IMAGE_PROMPT_MAX_LENGTH) {
+    return `prompt 最长 ${IMAGE_PROMPT_MAX_LENGTH} 字符，当前 ${params.prompt.length}`;
   }
   const trimmedStyle = params.style?.trim();
   if (trimmedStyle && trimmedStyle.length > STYLE_MAX_LENGTH) {
     return `风格描述不能超过 ${STYLE_MAX_LENGTH} 字符，当前 ${trimmedStyle.length}`;
   }
   const composed = composePrompt(params.prompt, params.style);
-  if (composed.length > PROMPT_MAX_LENGTH) {
-    return `描述+风格合计最长 ${PROMPT_MAX_LENGTH} 字符，当前 ${composed.length}`;
+  if (composed.length > IMAGE_PROMPT_MAX_LENGTH) {
+    return `描述+风格合计最长 ${IMAGE_PROMPT_MAX_LENGTH} 字符，当前 ${composed.length}`;
   }
   if (!MODELS.includes(params.model)) {
     return `model 必须是 ${MODELS.join(" / ")} 之一`;
   }
   if (!ASPECT_RATIOS.includes(params.aspectRatio)) {
     return `aspect_ratio 必须是 ${ASPECT_RATIOS.join(" / ")} 之一`;
+  }
+  if (!AREAS.includes(params.area)) {
+    return `area 必须是 ${AREAS.join(" / ")} 之一`;
   }
   if (
     !Number.isInteger(params.n) ||
@@ -190,7 +217,7 @@ export function validateParams(params: GenerationParams): string | null {
   ) {
     return `n 必须是 ${N_MIN}-${N_MAX} 之间的整数`;
   }
-  return validateSubjectReference(params.subjectReference);
+  return validateImages(params.images);
 }
 
 export function buildRequestBody(params: GenerationParams): Record<string, unknown> {
@@ -198,44 +225,52 @@ export function buildRequestBody(params: GenerationParams): Record<string, unkno
     model: params.model,
     prompt: composePrompt(params.prompt, params.style),
     aspect_ratio: params.aspectRatio,
+    area: params.area,
     n: params.n,
     response_format: "url",
   };
-  if (params.subjectReference && params.subjectReference.length > 0) {
-    body.subject_reference = params.subjectReference.map((ref) => ({
-      type: ref.type,
-      image_file: ref.imageFile,
-    }));
+  if (params.images && params.images.length > 0) {
+    body.images = params.images.map((image_url) => ({ image_url }));
   }
   return body;
 }
 
+export function imageEndpoint(params: GenerationParams): string {
+  return params.images && params.images.length > 0
+    ? IMAGE_EDITS_PATH
+    : IMAGE_GENERATIONS_PATH;
+}
+
 export function parseResponse(json: unknown): GenerationResult {
   const resp = json as {
-    data?: { image_urls?: string[] };
-    metadata?: {
-      success_count?: number | string;
-      failed_count?: number | string;
-    };
-    base_resp?: MiniMaxBaseResp;
+    data?: { url?: string; error?: { code?: string; message?: string } }[];
+    usage?: { generated_images?: number | string };
+    error?: { message?: string; http_code?: string };
   };
-  const baseError = baseRespError(resp.base_resp);
-  if (baseError) {
-    throw baseError;
+  if (resp.error) {
+    throw openAIError(resp.error);
   }
-  const imageUrls = resp.data?.image_urls;
-  if (!imageUrls || imageUrls.length === 0) {
+  if (!Array.isArray(resp.data) || resp.data.length === 0) {
     throw new Error("MiniMax 未返回任何图片");
   }
-  // 实际接口返回的 count 为字符串（如 "1"），统一归一化为 number
-  const toCount = (v: unknown, fallback: number) => {
-    const num = Number(v);
-    return Number.isFinite(num) ? num : fallback;
-  };
+  // data 恒为 n 项：成功的带 url，失败的只带 error，逐项检查
+  const imageUrls = resp.data
+    .filter((item) => typeof item.url === "string" && item.url.length > 0)
+    .map((item) => item.url as string);
+  if (imageUrls.length === 0) {
+    const firstError = resp.data.find((item) => item.error?.message)?.error;
+    throw openAIError({
+      message: firstError?.message ?? "MiniMax 未返回任何图片",
+      code: firstError?.code,
+    });
+  }
+  const rawCount = resp.usage?.generated_images;
+  const num = Number(rawCount);
+  const successCount = Number.isFinite(num) ? num : imageUrls.length;
   return {
     imageUrls,
-    successCount: toCount(resp.metadata?.success_count, imageUrls.length),
-    failedCount: toCount(resp.metadata?.failed_count, 0),
+    successCount,
+    failedCount: resp.data.length - imageUrls.length,
   };
 }
 
@@ -256,7 +291,16 @@ export async function requestMiniMax(
     cache: "no-store",
   });
   if (!response.ok) {
-    throw new Error(`MiniMax 接口 HTTP ${response.status}`);
+    let errorMessage = `MiniMax 接口 HTTP ${response.status}`;
+    try {
+      const body = (await response.json()) as { error?: { message?: string } };
+      if (body?.error?.message) {
+        errorMessage = openAIError(body.error).message;
+      }
+    } catch {
+      // 非 JSON 错误体保留 HTTP 状态文案
+    }
+    throw new Error(errorMessage);
   }
   return response.json();
 }
@@ -266,9 +310,10 @@ export async function generateImages(
   apiKey: string,
 ): Promise<GenerationResult> {
   const json = await requestMiniMax(
-    IMAGE_GENERATION_PATH,
+    imageEndpoint(params),
     { method: "POST", body: JSON.stringify(buildRequestBody(params)) },
     apiKey,
+    IMAGE_TIMEOUT_MS,
   );
   return parseResponse(json);
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { IMAGE_PROMPT_MAX_LENGTH } from "./minimax";
 import {
   DEFAULT_IMAGE_PREFS,
   DEFAULT_VIDEO_PREFS,
@@ -21,16 +22,18 @@ describe("parseImagePrefs", () => {
       {
         name: "合法 JSON 完整回读",
         raw: JSON.stringify({
-          model: "image-01-live",
+          model: "MiniMax-H3-Image-Highspeed",
           aspectRatio: "16:9",
-          n: 4,
+          area: "2K",
+          n: 10,
           styleChoice: "赛博朋克",
           customStyle: "",
         }),
         want: {
-          model: "image-01-live",
+          model: "MiniMax-H3-Image-Highspeed",
           aspectRatio: "16:9",
-          n: 4,
+          area: "2K",
+          n: 10,
           styleChoice: "赛博朋克",
           customStyle: "",
         },
@@ -64,6 +67,16 @@ describe("parseImagePrefs", () => {
         name: "n 非整数回退默认",
         raw: JSON.stringify({ n: 2.5 }),
         want: DEFAULT_IMAGE_PREFS,
+      },
+      {
+        name: "非法 area 回退默认",
+        raw: JSON.stringify({ area: "8K" }),
+        want: DEFAULT_IMAGE_PREFS,
+      },
+      {
+        name: "n=10 合法回读",
+        raw: JSON.stringify({ n: 10 }),
+        want: { ...DEFAULT_IMAGE_PREFS, n: 10 },
       },
       {
         name: "styleChoice 非预设且非自定义哨兵时回退空",
@@ -135,7 +148,11 @@ describe("parsePromptDraft", () => {
     { name: "null 返回空串", raw: null, want: "" },
     { name: "正常草稿原样返回", raw: "一只戴帽子的猫", want: "一只戴帽子的猫" },
     { name: "空串返回空串", raw: "", want: "" },
-    { name: "超出 prompt 上限截断", raw: "猫".repeat(2000), want: "猫".repeat(1500) },
+    {
+      name: "超出生图 prompt 上限截断到 32000",
+      raw: "猫".repeat(IMAGE_PROMPT_MAX_LENGTH + 100),
+      want: "猫".repeat(IMAGE_PROMPT_MAX_LENGTH),
+    },
   ];
 
   cases.forEach(({ name, raw, want }) => {

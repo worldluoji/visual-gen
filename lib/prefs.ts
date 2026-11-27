@@ -1,12 +1,15 @@
 import {
+  AREAS,
   ASPECT_RATIOS,
   CUSTOM_STYLE,
+  DEFAULT_AREA,
+  IMAGE_PROMPT_MAX_LENGTH,
   MODELS,
   N_MAX,
   N_MIN,
-  PROMPT_MAX_LENGTH,
   STYLE_MAX_LENGTH,
   STYLE_PRESETS,
+  type Area,
   type AspectRatio,
   type Model,
 } from "./minimax";
@@ -26,6 +29,7 @@ export const DRAFT_KEY = "image-gen:prompt-draft";
 export interface ImageFormPrefs {
   model: Model;
   aspectRatio: AspectRatio;
+  area: Area;
   n: number;
   styleChoice: string;
   customStyle: string;
@@ -37,8 +41,9 @@ export interface VideoFormPrefs {
 }
 
 export const DEFAULT_IMAGE_PREFS: ImageFormPrefs = {
-  model: "image-01",
+  model: "MiniMax-H3-Image",
   aspectRatio: "1:1",
+  area: DEFAULT_AREA,
   n: 1,
   styleChoice: "",
   customStyle: "",
@@ -69,7 +74,7 @@ export function parseImagePrefs(raw: string | null): ImageFormPrefs {
   if (!obj) {
     return DEFAULT_IMAGE_PREFS;
   }
-  const { model, aspectRatio, n, styleChoice, customStyle } = obj;
+  const { model, aspectRatio, area, n, styleChoice, customStyle } = obj;
   return {
     model: (MODELS as readonly string[]).includes(model as string)
       ? (model as Model)
@@ -77,6 +82,9 @@ export function parseImagePrefs(raw: string | null): ImageFormPrefs {
     aspectRatio: (ASPECT_RATIOS as readonly string[]).includes(aspectRatio as string)
       ? (aspectRatio as AspectRatio)
       : DEFAULT_IMAGE_PREFS.aspectRatio,
+    area: (AREAS as readonly string[]).includes(area as string)
+      ? (area as Area)
+      : DEFAULT_IMAGE_PREFS.area,
     n:
       typeof n === "number" && Number.isInteger(n) && n >= N_MIN && n <= N_MAX
         ? n
@@ -119,7 +127,7 @@ export function parsePromptDraft(raw: string | null): string {
   if (raw === null) {
     return "";
   }
-  return raw.slice(0, PROMPT_MAX_LENGTH);
+  return raw.slice(0, IMAGE_PROMPT_MAX_LENGTH);
 }
 
 // localStorage 在隐私模式等场景可能抛异常或不可用；读写失败一律静默，绝不影响主流程

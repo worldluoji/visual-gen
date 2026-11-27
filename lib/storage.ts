@@ -1,6 +1,6 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { AspectRatio, Model } from "./minimax";
+import type { Area, AspectRatio, Model } from "./minimax";
 
 export const GENERATED_DIR = join(process.cwd(), "public", "generated");
 export const HISTORY_FILE = join(process.cwd(), "data", "history.json");
@@ -50,6 +50,8 @@ export interface HistoryEntry {
   style?: string;
   model: Model;
   aspectRatio: AspectRatio;
+  /** H3 面积档位；旧记录无此字段，载入参数时回退默认 4K */
+  area?: Area;
   n: number;
   images: GeneratedImage[];
   failedCount: number;
@@ -173,7 +175,7 @@ export function makeContinuationEntry(args: {
   prompt: string;
   frameLocalUrl: string;
   task: PendingVideoTask;
-  source: Pick<HistoryEntry, "model" | "aspectRatio" | "style">;
+  source: Pick<HistoryEntry, "model" | "aspectRatio" | "area" | "style">;
 }): HistoryEntry {
   return {
     id: args.id,
@@ -182,6 +184,7 @@ export function makeContinuationEntry(args: {
     ...(args.source.style ? { style: args.source.style } : {}),
     model: args.source.model,
     aspectRatio: args.source.aspectRatio,
+    ...(args.source.area ? { area: args.source.area } : {}),
     n: 1,
     images: [
       {

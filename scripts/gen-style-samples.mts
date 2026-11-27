@@ -20,9 +20,10 @@ for (let i = 0; i < STYLE_PRESETS.length; i++) {
   try {
     const result = await generateImages(
       {
-        model: "image-01",
+        model: "MiniMax-H3-Image",
         prompt: SAMPLE_PROMPT,
         aspectRatio: "1:1",
+        area: "4K",
         n: 1,
         style,
       },
