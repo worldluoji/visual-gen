@@ -92,3 +92,13 @@
   - 两步生成：前端「H3 增强」把 composePrompt 后的 prompt 与当前参考图送增强，成功保存原文与增强态；提交时若文本仍为增强结果则 style 置空并带 disablePromptEnhanced，buildRequestBody 据此不注入风格且传 disable_prompt_enhanced=true，不再重复计费；手动编辑/模板/载入参数/撤销均清增强态
   - 删除 lib/polish.ts、lib/polish.test.ts、app/api/polish/route.ts；移除 PROMPT_MAX_LENGTH，相关测试改挂 IMAGE_PROMPT_MAX_LENGTH
   - 测试先行：lib/enhance.test.ts 表驱动（请求构造文生图/带图、响应正常/错误/空/超长、校验 8 例）+ minimax 两步生成请求体用例；Red→Green，vitest 265 全绿、tsc/lint/build 通过；README 同步）
+- 17. 宠物 AI 分身 MVP ✅（已完成：
+   - 范围按讨论定稿：先本地个人用、视频预生成 3 个（点头/卖萌/招手）、表情包为「AI 夸张版 + canvas 叠字」、一致性只保证神似（H3 无微调能力）
+   - 上传引导：3—5 张照片（JPG/PNG/WebP、单张 ≤10MB），前端 canvas 缩放到 256px 宽度算灰度拉普拉斯方差（lib/pet-clarity + pet-clarity-browser），低于阈值 100 仅提示不拦截；正脸/全身/角度靠图文引导与人工确认，不引人脸检测依赖
+   - 基准形象：先把多张照片以 Data URL 走 H3 /v1/images/edits 生成 1 张 1:1 图（1K），作为职业卡与动作视频的统一首帧；所有生图 prompt 前置身份锚定词并统一 3D 卡通风格
+   - 职业模板：lib/pet-templates.ts 单一事实来源，6 个高传播模板（足球运动员/科学家/医生/厨师/宇航员/侦探）各有方形职业卡与夸张表情版 prompt；各自独立生图（1K / 1:1），中文文案由 lib/pet-caption.ts 用浏览器 canvas 叠加并可下载带字图；职业卡与表情包可分别重生成
+   - 动作库：5 个动作 prompt 固化（点头/卖萌/耍赖/吃东西/招手），以基准图为首帧、6 秒 768P 生视频；基准图就绪后自动预生成前 3 个，其余按钮按需生成；任务 id 写入宠物记录，前端 5 秒轮询刷新恢复，失败清除任务并提示重试
+   - 分享裂变：/pets 列表与上传、/pets/[id] 编辑与互动页、/share/[id] 只读分享页（uuid 不可猜链接、无鉴权）；分享页读取 data/pets.json 按请求实时渲染（force-dynamic）
+   - 数据隔离：data/pets.json 独立于历史；媒体命名 pet-{id}-{kind}-{seq}.{ext} 不被历史清理正则 \d+-\d+ 命中；与生图共用每日额度（图片 200 / 视频 30）与并发上限 2（lib/pet-quota.ts）
+   - 测试先行：lib/pet-templates.test.ts（模板/动作表、预生成集合、文案）、lib/pet-clarity.test.ts（灰度权重、纯色/棋盘/噪声方差、阈值表）、lib/pets.test.ts（makePet/findPet、媒体命名与路径穿越、损坏文件、upsert 与各类状态更新、本地转 Data URL、URL 扩展名）表格驱动；Red 3 文件失败→Green，vitest 319 全绿、tsc/lint/build 通过；README 同步
+   - 已知边界：本地文件部署到 Serverless 会丢，公网裂变需对象存储+DB；分享链接无鉴权；宠物数据无锁读改写；跨模板只保证神似）

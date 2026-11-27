@@ -9,6 +9,7 @@ import {
   type ChangeEvent,
   type SubmitEvent,
 } from "react";
+import Link from "next/link";
 import {
   VIDEO_POLL_INTERVAL_MS,
   VIDEO_POLL_TIMEOUT_MS,
@@ -759,6 +760,13 @@ export default function Home() {
       <h1 className="text-2xl font-semibold tracking-tight">
         AI 文生图 <span className="text-base font-normal text-zinc-500">MiniMax</span>
       </h1>
+
+      <Link
+        href="/pets"
+        className="w-fit rounded-full border border-zinc-300 px-3 py-1 text-sm text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+      >
+        🐾 宠物 AI 分身 →
+      </Link>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <textarea

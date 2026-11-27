@@ -22,6 +22,7 @@
 - **过程反馈与重试**：生成中按所选数量与宽高比显示骨架占位，骨架下方实时显示已等待秒数，完成后页面自动滚动定位到结果区；部分失败时明确提示成功/失败张数并提供「重试失败的 N 张」（复用同参数、数量取失败数）；视频生成失败或超时时在结果图与历史图片旁提供「重试」，复用上次的弹窗参数。
 - **错误提示浮层**：全局报错以顶部悬浮 toast 呈现（带关闭按钮，约 8 秒后自动消失，避免陈旧报错常驻），页面滚到任意位置都能即时看到，不再挤在表单下方。
 - **响应式布局**：UI 同时适配 PC 与移动端——窄屏下自动收紧页面内边距，历史卡片操作按钮、灯箱控件随屏宽换行，视频弹窗在小屏可滚动（基于 Tailwind `sm:` 断点，桌面布局保持不变）。
+- **宠物 AI 分身（MVP）**：上传 3—5 张正脸/全身/不同角度照片（前端 canvas 拉普拉斯方差检测清晰度，过低仅提示不拦截），生成 1 张 1:1「基准形象」；6 个职业模板（足球运动员 / 科学家 / 医生 / 厨师 / 宇航员 / 侦探）可分别生成方形职业卡与夸张表情版，中文文案由浏览器 canvas 叠加、可下载带字图；5 个动作视频库（点头 / 卖萌 / 耍赖 / 吃东西 / 招手），基准图就绪后自动预生成点头、卖萌、招手 3 个，其余按需点按钮生成，互动页按钮播放。`/pets` 管理、`/pets/[id]` 编辑、`/share/[id]` 只读分享页（uuid 不可猜链接）。一致性靠「基准图 + 原始照片 + 文字特征锚定 + 统一 3D 卡通风格」，H3 无微调能力只保证神似。宠物数据独立存 `data/pets.json`，媒体命名 `pet-{id}-{kind}-{seq}`，不被历史截断/删除误清理；与生图共用每日额度（图片 200 / 视频 30）。
 
 ## 快速开始
 
@@ -60,6 +61,21 @@
 - `lib/prefs.ts` — 本地偏好持久化（生成参数 / 视频参数 / prompt 草稿的 localStorage 读写与容错回退）
 - `lib/minimax.test.ts`、`lib/video.test.ts`、`lib/video-frame.test.ts`、`lib/storage.test.ts`、`lib/enhance.test.ts`、`lib/usage.test.ts`、`lib/prompt-templates.test.ts`、`lib/prefs.test.ts` — 单元测试
 - `scripts/gen-style-samples.mts` — 一次性脚本，预生成 `public/styles/` 风格样图（`node --env-file=.env.local scripts/gen-style-samples.mts`）
+- `app/pets/page.tsx` — 宠物列表与上传引导（3—5 张照片、清晰度评分与提示）
+- `app/pets/[id]/page.tsx` — 宠物编辑页（基准形象、职业卡/表情包、动作视频生成与轮询）
+- `app/pets/meme-card.tsx` — 表情包展示与带文案下载（浏览器 canvas 合成）
+- `app/share/[id]/page.tsx` — 只读分享页（宠物职业卡 + 小剧场）
+- `app/api/pets/route.ts` — 宠物列表 / 创建（照片 Data URL 校验落盘、清晰度入库）
+- `app/api/pets/[id]/base/route.ts` — 基准形象生成（多参考图 edits、落盘、写回宠物）
+- `app/api/pets/[id]/cards/route.ts` — 职业卡 / 夸张表情版生成（按模板与 variant 分流）
+- `app/api/pets/[id]/actions/route.ts` — 动作视频创建与轮询（成功后落盘写回、失败清除任务）
+- `lib/pet-templates.ts` — 职业模板 / 动作 prompt / 身份锚定词的单一事实来源
+- `lib/pet-types.ts` — 浏览器与服务端共享的宠物类型与常量（不含 node 依赖）
+- `lib/pet-clarity.ts`、`lib/pet-clarity-browser.ts` — 清晰度的纯函数与浏览器 canvas 采样
+- `lib/pet-caption.ts` — 表情包中文字幕 canvas 叠加与下载
+- `lib/pets.ts` — 宠物数据读写、媒体命名与本地文件转 Data URL
+- `lib/pet-quota.ts` — 宠物生成的并发与每日额度检查
+- `lib/pet-templates.test.ts`、`lib/pet-clarity.test.ts`、`lib/pets.test.ts` — 宠物功能表格驱动单元测试
 
 ## 说明
 
@@ -78,3 +94,6 @@
 - 删除历史与「生成视频」都基于读改写，二者并发时理论上存在互相覆盖的窗口，同上未加锁；删除条目引用的文件名经严格正则校验，不会越界删除。
 - H3 增强单独调用 `/v1/h3_image_context_ir`，仅 `MiniMax-H3-Image` 支持（Highspeed 返回 400），超时同为 600 秒；按文生图或图片编辑模式增强取决于是否带参考图。增强时传入当前宽高比，不会覆盖用户选择。两步生成时生成请求带 `disable_prompt_enhanced: true`，不再计增强费用；图片编辑接口始终内置增强，故图生图场景的增强仅作预览。旧版文本模型润色已下线。
 - 每日用量与限额记录在 `data/usage.json`（跨日自动归零），与历史同为无锁读改写，朋友规模并发下可能小幅超配额；限额是防误触/防滥用，不防刻意刷。
+- 宠物分身暂仅本地个人使用：`/share/[id]` 链接只在运行本服务的机器上可访问；`public/generated/` 是本地文件，部署到 Serverless 平台不会保留，真要公网裂变需换对象存储 + 持久化 DB。分享链接无鉴权，拿到 id 即可查看。
+- 宠物清晰度为 256px 宽度下的拉普拉斯方差，阈值 100，低于阈值只在上传页提示、不拦截；「正脸/全身/不同角度」靠上传引导与人工确认，不引入人脸检测依赖。
+- 宠物职业卡与表情包各为一次独立生图（1K / 1:1），表情包另出夸张表情版再叠加中文字；动作视频为 6 秒 768P，以基准图为首帧，预生成 3 个 + 按需 2 个。宠物数据为无锁读改写，与历史/用量同口径。

@@ -1,0 +1,247 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  PET_MEDIA_FILE_RE,
+  attachPetActionVideo,
+  clearPetActionTask,
+  findPet,
+  hasPendingAction,
+  isPetMediaPath,
+  localPetFileToDataUrl,
+  makePet,
+  petImageExtension,
+  petMediaFileName,
+  readPets,
+  setPetActionTask,
+  setPetBaseImage,
+  setPetCard,
+  upsertPet,
+  type Pet,
+  type PetPhoto,
+} from "./pets";
+
+const PET_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const OTHER_ID = "11111111-2222-4333-8444-555555555555";
+const PHOTOS: PetPhoto[] = [
+  { url: `/generated/pet-${PET_ID}-photo-1.png`, clarity: 123 },
+];
+
+let dir: string;
+let petsFile: string;
+let generatedDir: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "pets-test-"));
+  petsFile = join(dir, "pets.json");
+  generatedDir = join(dir, "generated");
+  await mkdir(generatedDir, { recursive: true });
+});
+
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+function samplePet(id: string = PET_ID): Pet {
+  return makePet({ id, name: "旺财", photos: PHOTOS, createdAt: 1700000000000 });
+}
+
+describe("makePet / findPet", () => {
+  it("新宠物含空卡片与动作列表", () => {
+    const pet = samplePet();
+    expect(pet).toEqual({
+      id: PET_ID,
+      name: "旺财",
+      photos: PHOTOS,
+      cards: [],
+      actions: [],
+      createdAt: 1700000000000,
+    });
+    expect(pet.baseImage).toBeUndefined();
+  });
+
+  it.each([
+    { pets: [], id: PET_ID, found: false },
+    { pets: [samplePet()], id: PET_ID, found: true },
+    { pets: [samplePet()], id: OTHER_ID, found: false },
+  ])("findPet 命中判断", ({ pets, id, found }) => {
+    expect(findPet(pets, id) !== undefined).toBe(found);
+  });
+});
+
+describe("hasPendingAction", () => {
+  it.each([
+    { actions: [], actionId: "nod", want: false },
+    {
+      actions: [{ actionId: "nod", videoUrl: "/v.mp4" }],
+      actionId: "nod",
+      want: false,
+    },
+    {
+      actions: [{ actionId: "nod", pendingTaskId: "task-1" }],
+      actionId: "nod",
+      want: true,
+    },
+    {
+      actions: [{ actionId: "nod", pendingTaskId: "task-1" }],
+      actionId: "cute",
+      want: false,
+    },
+  ])("动作 $actionId 的进行中判断", ({ actions, actionId, want }) => {
+    const pet = samplePet();
+    pet.actions = actions;
+    expect(hasPendingAction(pet, actionId)).toBe(want);
+  });
+});
+
+describe("PET_MEDIA_FILE_RE / petMediaFileName", () => {
+  it.each([
+    {
+      name: "照片",
+      path: `/generated/pet-${PET_ID}-photo-1.png`,
+      valid: true,
+    },
+    {
+      name: "基准图",
+      path: `/generated/pet-${PET_ID}-base-1.jpg`,
+      valid: true,
+    },
+    {
+      name: "视频",
+      path: `/generated/pet-${PET_ID}-action-2.mp4`,
+      valid: true,
+    },
+    { name: "历史命名不算宠物文件", path: "/generated/123-1.png", valid: false },
+    { name: "路径穿越被拒", path: `/generated/pet-${PET_ID}-photo-../../etc.png`, valid: false },
+    { name: "非法扩展名被拒", path: `/generated/pet-${PET_ID}-photo-1.gif`, valid: false },
+    { name: "缺宠物 id 被拒", path: "/generated/pet-photo-1.png", valid: false },
+  ])("$name", ({ path, valid }) => {
+    expect(PET_MEDIA_FILE_RE.test(path)).toBe(valid);
+    expect(isPetMediaPath(path)).toBe(valid);
+  });
+
+  it.each([
+    { kind: "photo", seq: 1, ext: "png", want: `pet-${PET_ID}-photo-1.png` },
+    { kind: "card", seq: 3, ext: "jpeg", want: `pet-${PET_ID}-card-3.jpeg` },
+  ])("petMediaFileName 生成规范文件名", ({ kind, seq, ext, want }) => {
+    expect(petMediaFileName(PET_ID, kind as "photo" | "card", seq, ext)).toBe(want);
+  });
+});
+
+describe("petImageExtension", () => {
+  it.each([
+    { url: "https://cdn.example.com/a.png?token=1", want: "png" },
+    { url: "https://cdn.example.com/a.JPEG", want: "jpg" },
+    { url: "https://cdn.example.com/a.webp", want: "webp" },
+    { url: "https://cdn.example.com/download", want: "png" },
+    { url: "not a url", want: "png" },
+  ])("$url => $want", ({ url, want }) => {
+    expect(petImageExtension(url)).toBe(want);
+  });
+});
+
+describe("读写与更新", () => {
+  it("文件不存在时返回空数组，损坏或非文件时抛错", async () => {
+    expect(await readPets(petsFile)).toEqual([]);
+    await writeFile(petsFile, "{bad json", "utf-8");
+    await expect(readPets(petsFile)).rejects.toThrow("损坏");
+    // 目录不是合法数据文件：EISDIR 不能被当成「暂无宠物」静默吞掉
+    await expect(readPets(dir)).rejects.toThrow("读取宠物数据失败");
+  });
+
+  it("upsertPet 先新增后更新，不重复条目", async () => {
+    await upsertPet(samplePet(), petsFile);
+    const updated: Pet = { ...samplePet(), name: "小财" };
+    await upsertPet(updated, petsFile);
+    const pets = await readPets(petsFile);
+    expect(pets).toHaveLength(1);
+    expect(pets[0].name).toBe("小财");
+  });
+
+  it.each([
+    {
+      name: "设置基准图",
+      act: (f: string) => setPetBaseImage(PET_ID, `/generated/pet-${PET_ID}-base-1.png`, f),
+      check: (pet: Pet) => expect(pet.baseImage).toBe(`/generated/pet-${PET_ID}-base-1.png`),
+    },
+    {
+      name: "设置职业卡",
+      act: (f: string) =>
+        setPetCard(
+          PET_ID,
+          {
+            templateId: "football",
+            cardUrl: `/generated/pet-${PET_ID}-card-1.png`,
+            memeUrl: `/generated/pet-${PET_ID}-meme-1.png`,
+          },
+          f,
+        ),
+      check: (pet: Pet) => expect(pet.cards).toHaveLength(1),
+    },
+    {
+      name: "挂载视频任务（新增动作）",
+      act: (f: string) => setPetActionTask(PET_ID, "nod", "task-1", 1700, f),
+      check: (pet: Pet) =>
+        expect(pet.actions).toEqual([
+          { actionId: "nod", pendingTaskId: "task-1", taskStartedAt: 1700 },
+        ]),
+    },
+    {
+      name: "视频成功挂载并清除任务",
+      act: async (f: string) => {
+        await setPetActionTask(PET_ID, "nod", "task-1", 1700, f);
+        return attachPetActionVideo(PET_ID, "nod", `/generated/pet-${PET_ID}-action-1.mp4`, f);
+      },
+      check: (pet: Pet) =>
+        expect(pet.actions[0]).toEqual({
+          actionId: "nod",
+          videoUrl: `/generated/pet-${PET_ID}-action-1.mp4`,
+        }),
+    },
+    {
+      name: "任务失败清除后保留报错",
+      act: async (f: string) => {
+        await setPetActionTask(PET_ID, "nod", "task-1", 1700, f);
+        return clearPetActionTask(PET_ID, "nod", f, "视频生成失败");
+      },
+      check: (pet: Pet) =>
+        expect(pet.actions[0]).toEqual({
+          actionId: "nod",
+          error: "视频生成失败",
+        }),
+    },
+  ])("$name", async ({ act, check }) => {
+    await upsertPet(samplePet(), petsFile);
+    expect(await act(petsFile)).toBe(true);
+    const pets = await readPets(petsFile);
+    check(findPet(pets, PET_ID)!);
+  });
+
+  it("目标宠物不存在时所有更新返回 false 且不写文件", async () => {
+    await upsertPet(samplePet(), petsFile);
+    const before = await readFile(petsFile, "utf-8");
+    expect(await setPetBaseImage(OTHER_ID, "/x.png", petsFile)).toBe(false);
+    expect(await setPetCard(OTHER_ID, { templateId: "x", cardUrl: "a", memeUrl: "b" }, petsFile)).toBe(false);
+    expect(await setPetActionTask(OTHER_ID, "nod", "t", 1, petsFile)).toBe(false);
+    expect(await attachPetActionVideo(OTHER_ID, "nod", "v", petsFile)).toBe(false);
+    expect(await clearPetActionTask(OTHER_ID, "nod", petsFile)).toBe(false);
+    expect(await readFile(petsFile, "utf-8")).toBe(before);
+  });
+});
+
+describe("localPetFileToDataUrl", () => {
+  it("本地宠物文件转 Data URL，非法路径抛错", async () => {
+    const bytes = Buffer.from([1, 2, 3, 4]);
+    await writeFile(join(generatedDir, `pet-${PET_ID}-photo-1.png`), bytes);
+    expect(
+      await localPetFileToDataUrl(`/generated/pet-${PET_ID}-photo-1.png`, generatedDir),
+    ).toBe(`data:image/png;base64,${bytes.toString("base64")}`);
+    await expect(localPetFileToDataUrl("/generated/123-1.png", generatedDir)).rejects.toThrow(
+      "不合法",
+    );
+    await expect(
+      localPetFileToDataUrl(`/generated/pet-${PET_ID}-photo-9.png`, generatedDir),
+    ).rejects.toThrow("不存在");
+  });
+});
