@@ -52,7 +52,28 @@ export const STYLE_SAMPLE_IMAGES = STYLE_PRESETS.map(
 export const STYLE_MAX_LENGTH = 100;
 // 风格选择器中「自定义」选项的哨兵值，提交时改用 customStyle 文本
 export const CUSTOM_STYLE = "自定义";
-const STYLE_PROMPT_PREFIX = "。画面风格：";
+
+// 预设风格 -> 强化提示词：中文风格名 + 英文锚定词，前置到 prompt 开头。
+// 单纯把「画面风格：日漫」这类短标签追加在末尾约束力太弱（默认 image-01
+// 模型尤甚），模型容易忽略而退化成写实；前置 + 中英双语锚定可显著提升遵循度。
+export const STYLE_PROMPTS: Record<StylePreset, string> = {
+  "电影": "电影感画面，cinematic, film still, dramatic lighting, movie scene",
+  "写实": "写实摄影风格，photorealistic, realistic photography, lifelike detail",
+  "日漫": "日式动漫风格，Japanese anime style, anime illustration, cel shading, vibrant colors",
+  "国风动漫": "中国风动漫风格，Chinese anime style, guofeng animation, oriental fantasy art",
+  "3D 卡通": "3D 卡通风格，3D cartoon, Pixar-style render, cute stylized character",
+  "水彩": "水彩画风格，watercolor painting, soft color washes, artistic",
+  "油画": "油画风格，oil painting, thick brush strokes, canvas texture",
+  "素描": "素描风格，pencil sketch, graphite drawing, monochrome line art",
+  "中国水墨": "中国水墨画风格，Chinese ink wash painting, sumi-e, minimalist elegant",
+  "像素艺术": "像素艺术风格，pixel art, retro 8-bit game, blocky pixels",
+  "赛博朋克": "赛博朋克风格，cyberpunk, neon lights, futuristic city, high tech low life",
+  "复古胶片": "复古胶片风格，vintage film photography, analog film grain, retro tone",
+  "扁平插画": "扁平插画风格，flat vector illustration, clean shapes, minimal design",
+  "儿童绘本": "儿童绘本风格，children's book illustration, whimsical, soft pastel colors",
+  "浮世绘": "浮世绘风格，ukiyo-e Japanese woodblock print, Edo period, flat colors",
+  "概念艺术": "概念艺术风格，concept art, digital matte painting, detailed environment",
+};
 
 export const REFERENCE_SUBJECT_TYPES = ["character"] as const;
 export type SubjectType = (typeof REFERENCE_SUBJECT_TYPES)[number];
@@ -86,7 +107,11 @@ export interface GenerationParams {
 
 export function composePrompt(prompt: string, style?: string): string {
   const trimmed = style?.trim();
-  return trimmed ? `${prompt}${STYLE_PROMPT_PREFIX}${trimmed}` : prompt;
+  if (!trimmed) {
+    return prompt;
+  }
+  const enhanced = STYLE_PROMPTS[trimmed as StylePreset] ?? trimmed;
+  return `${enhanced}，${prompt}`;
 }
 
 export interface GenerationResult {

@@ -76,3 +76,7 @@
   - VideoDialog 增 Escape 关闭（keydown 监听 + onClose 依赖，对齐 Lightbox）
   - 数量由 number 输入改 1-9 分段点选（role=radiogroup + aria-checked，N_OPTIONS 由 N_MIN/N_MAX 派生，杜绝越界输入）
   - 测试先行：lib/prefs.test.ts 20 例表驱动（图像 9 + 视频 6 + 草稿 4 + 键名 1：合法回读、损坏/非对象、字段级回退、n 越界/非整数、styleChoice 哨兵与预设白名单、超长截断、时长-分辨率组合回退、null 草稿、键唯一性）；Red→Green 全过，vitest 235 全绿、tsc/lint 通过（无浏览器端 localStorage 集成，IO 为守卫薄封装不单独测）；README 同步）
+- 14. 风格稳定性修复 ✅（已完成：
+  - 根因：风格此前仅以「。画面风格：X」弱追加在 prompt 末尾，默认 image-01 模型对末尾短标签遵循度低，选动漫却出写实；上游原生 style 对象仅 image-01-live 生效且只有 4 种固定画风，无法覆盖本项目 16 种预设，故不走原生参数
+  - 方案：lib/minimax.ts 新增 STYLE_PROMPTS（16 预设 → 中文风格名 + 英文锚定词，如「日漫」→「日式动漫风格，Japanese anime style, anime illustration, cel shading, vibrant colors」），composePrompt 改为把强化描述前置到 prompt 开头（自定义风格保留原文前置），使风格权重更高、不易被模型忽略
+  - 测试先行：lib/minimax.test.ts 新增 composePrompt 表驱动 5 例（无风格原样/日漫与写实的中英锚定/自定义前置/16 预设均有更具体描述），更新 buildRequestBody 风格注入期望；Red 4 例→Green，vitest 240 全绿、tsc/lint/build 通过；README 同步）

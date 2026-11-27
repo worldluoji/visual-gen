@@ -7,8 +7,10 @@ import {
   REFERENCE_MAX_BYTES,
   STYLE_MAX_LENGTH,
   STYLE_PRESETS,
+  STYLE_PROMPTS,
   STYLE_SAMPLE_IMAGES,
   buildRequestBody,
+  composePrompt,
   parseResponse,
   validateParams,
   type GenerationParams,
@@ -50,6 +52,54 @@ describe("STYLE_SAMPLE_IMAGES", () => {
   });
 });
 
+describe("composePrompt", () => {
+  it("无风格时原样返回 prompt", () => {
+    expect(composePrompt("一只戴帽子的猫")).toBe("一只戴帽子的猫");
+    expect(composePrompt("一只戴帽子的猫", "  ")).toBe("一只戴帽子的猫");
+  });
+
+  const styleCases: {
+    name: string;
+    style: string;
+    wantIncludes: string[];
+  }[] = [
+    {
+      name: "日漫：中文风格在前并带英文锚定",
+      style: "日漫",
+      wantIncludes: ["日式动漫", "anime"],
+    },
+    {
+      name: "写实：带 photorealistic 英文锚定",
+      style: "写实",
+      wantIncludes: ["写实", "photorealistic"],
+    },
+    {
+      name: "自定义风格：保留原文并前置，不强行翻译",
+      style: "复古胶片手绘",
+      wantIncludes: ["复古胶片手绘"],
+    },
+  ];
+  for (const c of styleCases) {
+    it(c.name, () => {
+      const prompt = "一只戴帽子的猫";
+      const result = composePrompt(prompt, c.style);
+      const promptIndex = result.indexOf(prompt);
+      expect(promptIndex).toBeGreaterThan(-1);
+      for (const fragment of c.wantIncludes) {
+        expect(result).toContain(fragment);
+      }
+      // 风格必须出现在 prompt 之前，避免弱追加到末尾被模型忽略
+      expect(result.indexOf(c.wantIncludes[0])).toBeLessThan(promptIndex);
+    });
+  }
+
+  it("16 个预设风格均有比原名更具体的强化描述", () => {
+    for (const style of STYLE_PRESETS) {
+      expect(STYLE_PROMPTS[style].trim().length).toBeGreaterThan(style.length);
+    }
+  });
+});
+
 describe("buildRequestBody", () => {
   const cases = [
     {
@@ -75,11 +125,12 @@ describe("buildRequestBody", () => {
       },
     },
     {
-      name: "带风格时将风格注入 prompt",
+      name: "带风格时将强化风格前置到 prompt",
       params: makeParams({ style: "电影" }),
       want: {
         model: "image-01",
-        prompt: "一只戴帽子的猫。画面风格：电影",
+        prompt:
+          "电影感画面，cinematic, film still, dramatic lighting, movie scene，一只戴帽子的猫",
         aspect_ratio: "1:1",
         n: 1,
         response_format: "url",
