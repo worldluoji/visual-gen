@@ -151,3 +151,8 @@
     - 分享页新增浏览量：`Pet.views?` 字段 + `recordPetView` 纯函数（每次访问 +1，写入失败静默不影响渲染），hero 展示「被浏览 N 次」
     - 分享页新增 `DownloadAllButton`（客户端零依赖，逐个触发下载，浏览器可能提示多文件下载授权），图片区 / 视频区各一个
     - 测试先行：pets.test.ts 新增 3 例（浏览量首次/累加/目标不存在且不写文件）；Red→Green，385 例全绿，lint / tsc / build 通过，README 同步）
+- 27. 非架构体验补充 ✅（已完成：
+    - 用量重置倒计时：`lib/usage-limits.ts` 新增 `resetCountdown` 纯函数（距本地次日零点，>1h 显示 HH:MM 否则 MM:SS），`lib/usage.ts` 重导出；页脚用独立 `UsageResetTimer` 组件承载每秒刷新，避免整页重渲染；首帧延后取值规避 hydration 时间差
+    - 数据导出：`ExportDataButton` 组件把 `/api/history`、`/api/pets` 响应导出为 JSON 文件，分别置于创作台历史区与宠物列表，纯客户端 Blob 下载，不涉及服务端存储改造
+    - 宠物上传页贴士新增「创建后自动预生成 3 个动作视频，占用今日视频额度」；创作台历史区按钮字号改响应式（窄屏 `text-xs`、宽屏 `0.7rem`）
+    - 测试先行：usage.test.ts 新增 4 例倒计时表格用例（12:00 / 23:59 / 23:59:59 / 零点）；Red→Green，389 例全绿，lint / tsc / build 通过，README 同步）

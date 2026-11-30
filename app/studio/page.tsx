@@ -74,6 +74,8 @@ import {
   VideoIcon,
   WandIcon,
 } from "@/components/icons";
+import { ExportDataButton } from "@/components/export-data-button";
+import { UsageResetTimer } from "@/components/usage-reset-timer";
 
 const ELAPSED_TICK_MS = 1000;
 const DRAFT_SAVE_DEBOUNCE_MS = 500;
@@ -1292,7 +1294,14 @@ export default function StudioPage() {
               <h2 className="section-title">历史生成</h2>
               <p className="section-subtitle">收藏常用批次，或载入参数继续创作。</p>
             </div>
-            <span className="badge badge-neutral">{history.length} 批</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <ExportDataButton
+                apiPath="/api/history"
+                fileName="visual-gen-history.json"
+                label="导出历史"
+              />
+              <span className="badge badge-neutral">{history.length} 批</span>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -1410,7 +1419,7 @@ export default function StudioPage() {
                             prompt: entry.prompt,
                           });
                         }}
-                        className="icon-link justify-center text-[0.7rem] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="icon-link justify-center text-xs sm:text-[0.7rem] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         生成视频
                       </button>
@@ -1437,7 +1446,7 @@ export default function StudioPage() {
                           onClick={() =>
                             void handleContinueVideo(entry.id, img.videoUrl!)
                           }
-                          className="icon-link justify-center text-[0.7rem] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="icon-link justify-center text-xs sm:text-[0.7rem] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {extractingVideo === img.videoUrl
                             ? "提取尾帧…"
@@ -1446,7 +1455,7 @@ export default function StudioPage() {
                       </div>
                     )}
                     {!img.videoUrl && (busy || img.pendingVideo) && (
-                      <span className="media-frame skeleton flex h-20 w-20 items-center justify-center p-1 text-center text-[0.7rem] text-muted">
+                      <span className="media-frame skeleton flex h-20 w-20 items-center justify-center p-1 text-center text-xs sm:text-[0.7rem] text-muted">
                         <span className="relative z-10">
                           {task?.phase === "submitting" ? "提交中…" : "视频生成中…"}
                         </span>
@@ -1492,6 +1501,7 @@ export default function StudioPage() {
           <span>图片 {usage.images} / {MAX_IMAGES_PER_DAY}</span>
           <span>视频 {usage.videos} / {MAX_VIDEOS_PER_DAY}</span>
           <span>增强 {usage.polishes}</span>
+          <UsageResetTimer />
         </footer>
       )}
 

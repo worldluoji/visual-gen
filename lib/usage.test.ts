@@ -11,6 +11,7 @@ import {
   overQuota,
   readToday,
   recordUsage,
+  resetCountdown,
   type UsageDay,
 } from "./usage";
 
@@ -158,5 +159,17 @@ describe("recordUsage / readToday", () => {
   it("recordUsage 写入的是当日日期", async () => {
     const day = await recordUsage("images", 1, file);
     expect(day.date).toBe(getToday());
+  });
+});
+
+describe("resetCountdown 用量重置倒计时", () => {
+  const at = (h: number, m: number, s: number) => new Date(2026, 10, 30, h, m, s);
+  it.each([
+    { name: "中午十二点", now: at(12, 0, 0), want: "12:00" },
+    { name: "23:59:00 剩一分钟", now: at(23, 59, 0), want: "01:00" },
+    { name: "23:59:59 剩一秒", now: at(23, 59, 59), want: "00:01" },
+    { name: "零点整剩一整天", now: at(0, 0, 0), want: "24:00" },
+  ])("$name => $want", ({ now, want }) => {
+    expect(resetCountdown(now)).toBe(want);
   });
 });

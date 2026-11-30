@@ -31,6 +31,7 @@ import {
   SparkIcon,
   UploadIcon,
 } from "@/components/icons";
+import { ExportDataButton } from "@/components/export-data-button";
 
 interface Upload {
   name: string;
@@ -343,6 +344,7 @@ export default function PetsPage() {
               <li>· 背景尽量干净，主体占画面大部分</li>
               <li>· 正脸、全身、侧面各一张，一致性更好</li>
               <li>· 系统会自动检测清晰度，偏模糊会提示重拍</li>
+              <li>· 创建后会自动预生成 3 个动作视频，占用今日视频额度</li>
             </ul>
           </div>
         </aside>
@@ -354,7 +356,14 @@ export default function PetsPage() {
             <h2 className="section-title">我的宠物</h2>
             <p className="section-subtitle">已创建的分身都在这里，点卡片继续创作。</p>
           </div>
-          <span className="badge badge-neutral">{pets.length} 只</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportDataButton
+              apiPath="/api/pets"
+              fileName="visual-gen-pets.json"
+              label="导出宠物数据"
+            />
+            <span className="badge badge-neutral">{pets.length} 只</span>
+          </div>
         </div>
 
         {pets.length === 0 ? (

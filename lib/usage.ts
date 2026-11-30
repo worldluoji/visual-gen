@@ -16,12 +16,14 @@ import {
   MAX_CONCURRENT_GENERATIONS,
   MAX_IMAGES_PER_DAY,
   MAX_VIDEOS_PER_DAY,
+  resetCountdown,
 } from "./usage-limits";
 
 export {
   MAX_CONCURRENT_GENERATIONS,
   MAX_IMAGES_PER_DAY,
   MAX_VIDEOS_PER_DAY,
+  resetCountdown,
 };
 
 export function getToday(now: Date = new Date()): string {
