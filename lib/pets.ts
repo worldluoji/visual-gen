@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { GENERATED_DIR } from "./storage";
+import { VIDEO_POLL_TIMEOUT_MS } from "./video";
 import type { Pet, PetActionState, PetCard, PetPhoto } from "./pet-types";
 
 export type { Pet, PetActionState, PetCard, PetPhoto } from "./pet-types";
@@ -68,6 +69,27 @@ export function hasPendingAction(pet: Pet, actionId: string): boolean {
   return pet.actions.some(
     (a) => a.actionId === actionId && Boolean(a.pendingTaskId),
   );
+}
+
+/** 已有最终视频且无待处理任务：轮询命中即返回缓存，避免重复下载与计数 */
+export function isPetActionFinalized(state: PetActionState): boolean {
+  return Boolean(state.videoUrl) && !state.pendingTaskId;
+}
+
+/** 进行中任务是否超出轮询上限；startedAt 缺失/非法时按未超时处理，避免误杀旧任务 */
+export function isPetActionTaskTimedOut(
+  state: PetActionState,
+  now: number = Date.now(),
+  timeoutMs: number = VIDEO_POLL_TIMEOUT_MS,
+): boolean {
+  if (!state.pendingTaskId) {
+    return false;
+  }
+  const startedAt = state.taskStartedAt;
+  if (typeof startedAt !== "number" || !Number.isFinite(startedAt) || startedAt <= 0) {
+    return false;
+  }
+  return now - startedAt > timeoutMs;
 }
 
 /** 仅文件不存在视为空列表；JSON 损坏、权限/非文件等错误一律显式上抛 */

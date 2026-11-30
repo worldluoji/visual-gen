@@ -220,19 +220,29 @@ export async function POST(request: Request) {
   const { apiKey } = quota;
 
   try {
-    const taskId = await createVideoTask(params, apiKey);
+    // 续生首帧先落盘：落盘失败就不调用上游，避免任务已计费却无历史记录可恢复
+    let continuationFrame: { url: string; startedAt: number } | undefined;
     if (raw.continuation) {
       const startedAt = Date.now();
-      const frameUrl = await saveDataUrlImage(
-        raw.continuation.frameImage,
-        startedAt,
-      );
+      try {
+        continuationFrame = {
+          url: await saveDataUrlImage(raw.continuation.frameImage, startedAt),
+          startedAt,
+        };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "续生首帧落盘失败";
+        return NextResponse.json({ error: message }, { status: 500 });
+      }
+    }
+
+    const taskId = await createVideoTask(params, apiKey);
+    if (raw.continuation && continuationFrame) {
       const entry = makeContinuationEntry({
         id: crypto.randomUUID(),
-        createdAt: startedAt,
+        createdAt: continuationFrame.startedAt,
         prompt,
-        frameLocalUrl: frameUrl,
-        task: { taskId, startedAt },
+        frameLocalUrl: continuationFrame.url,
+        task: { taskId, startedAt: continuationFrame.startedAt },
         source: continuationSource!,
       });
       // 历史写入失败只影响刷新恢复，不推翻已创建的任务（与图生视频同策略）
@@ -245,7 +255,7 @@ export async function POST(request: Request) {
         taskId,
         historyId: entry.id,
         imageIndex: 0,
-        frameUrl,
+        frameUrl: continuationFrame.url,
       });
     }
     // 持久化进行中任务供刷新恢复；挂载失败（如条目被截断）不影响本次任务创建

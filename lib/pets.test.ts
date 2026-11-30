@@ -2,12 +2,16 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { PetActionState } from "./pet-types";
+import { VIDEO_POLL_TIMEOUT_MS } from "./video";
 import {
   PET_MEDIA_FILE_RE,
   attachPetActionVideo,
   clearPetActionTask,
   findPet,
   hasPendingAction,
+  isPetActionFinalized,
+  isPetActionTaskTimedOut,
   isPetMediaPath,
   localPetFileToDataUrl,
   makePet,
@@ -250,5 +254,76 @@ describe("localPetFileToDataUrl", () => {
     await expect(
       localPetFileToDataUrl(`/generated/pet-${PET_ID}-photo-9.png`, generatedDir),
     ).rejects.toThrow("不存在");
+  });
+});
+
+describe("宠物动作轮询派生纯函数", () => {
+  describe("isPetActionFinalized 幂等判断", () => {
+    it.each([
+      { name: "无任务无视频", state: { actionId: "nod" }, want: false },
+      {
+        name: "有任务无视频",
+        state: { actionId: "nod", pendingTaskId: "t" },
+        want: false,
+      },
+      {
+        name: "有视频无任务（已定稿）",
+        state: { actionId: "nod", videoUrl: "/v.mp4" },
+        want: true,
+      },
+      {
+        name: "有视频又有任务（重生成中）不算定稿",
+        state: { actionId: "nod", videoUrl: "/v.mp4", pendingTaskId: "t" },
+        want: false,
+      },
+    ])("$name", ({ state, want }) => {
+      expect(isPetActionFinalized(state as PetActionState)).toBe(want);
+    });
+  });
+
+  describe("isPetActionTaskTimedOut 超时判断", () => {
+    const now = 1_700_010_000;
+    it.each([
+      { name: "无任务不超时", state: { actionId: "nod" }, want: false },
+      {
+        name: "无 startedAt 不超时",
+        state: { actionId: "nod", pendingTaskId: "t" },
+        want: false,
+      },
+      {
+        name: "任务刚开始不超时",
+        state: { actionId: "nod", pendingTaskId: "t", taskStartedAt: now },
+        want: false,
+      },
+      {
+        name: "恰好等于上限不超时",
+        state: {
+          actionId: "nod",
+          pendingTaskId: "t",
+          taskStartedAt: now - VIDEO_POLL_TIMEOUT_MS,
+        },
+        want: false,
+      },
+      {
+        name: "超过上限才超时",
+        state: {
+          actionId: "nod",
+          pendingTaskId: "t",
+          taskStartedAt: now - VIDEO_POLL_TIMEOUT_MS - 1,
+        },
+        want: true,
+      },
+      {
+        name: "startedAt 非有限数不超时（防误杀）",
+        state: {
+          actionId: "nod",
+          pendingTaskId: "t",
+          taskStartedAt: Number.NaN,
+        },
+        want: false,
+      },
+    ])("$name", ({ state, want }) => {
+      expect(isPetActionTaskTimedOut(state as PetActionState, now)).toBe(want);
+    });
   });
 });

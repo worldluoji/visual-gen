@@ -28,8 +28,17 @@ export async function acquirePetQuota(
   if (inflight >= MAX_CONCURRENT_GENERATIONS) {
     return { ok: false, message: "当前使用人数较多，请稍后再试", status: 429 };
   }
-  const usage = await readToday();
+  // 先同步占槽再 await，否则同一 tick 的并发请求都能通过上面的检查而一起超限
+  inflight++;
+  let usage;
+  try {
+    usage = await readToday();
+  } catch (err) {
+    inflight--;
+    throw err;
+  }
   if (kind === "images" && overQuota(usage.images, count, MAX_IMAGES_PER_DAY)) {
+    inflight--;
     return {
       ok: false,
       message: `今日图片额度已用完（${MAX_IMAGES_PER_DAY} 张），明天再来吧`,
@@ -37,13 +46,13 @@ export async function acquirePetQuota(
     };
   }
   if (kind === "videos" && overQuota(usage.videos, count, MAX_VIDEOS_PER_DAY)) {
+    inflight--;
     return {
       ok: false,
       message: `今日视频额度已用完（${MAX_VIDEOS_PER_DAY} 个），明天再来吧`,
       status: 429,
     };
   }
-  inflight++;
   return { ok: true, apiKey };
 }
 

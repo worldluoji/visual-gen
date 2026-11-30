@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { acquirePetQuota, releasePetQuota } from "./pet-quota";
+import { MAX_CONCURRENT_GENERATIONS } from "./usage-limits";
 
 type Step = "acquire" | "release";
 
@@ -60,4 +61,20 @@ describe("宠物生成并发配额", () => {
       }
     });
   }
+
+  it("同一 tick 的并发请求最多只放行并发上限个", async () => {
+    const results = await Promise.all(
+      Array.from({ length: MAX_CONCURRENT_GENERATIONS + 1 }, () =>
+        acquirePetQuota("images", 0),
+      ),
+    );
+    const granted = results.filter((r) => r.ok);
+    try {
+      // 并发请求必须同步占槽；若先 await 再占槽，全部请求都会通过检查
+      expect(granted).toHaveLength(MAX_CONCURRENT_GENERATIONS);
+      expect(results.filter((r) => !r.ok)).toHaveLength(1);
+    } finally {
+      granted.forEach(() => releasePetQuota());
+    }
+  });
 });

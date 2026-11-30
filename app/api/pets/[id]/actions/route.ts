@@ -17,6 +17,8 @@ import {
   clearPetActionTask,
   findPet,
   hasPendingAction,
+  isPetActionFinalized,
+  isPetActionTaskTimedOut,
   localPetFileToDataUrl,
   petMediaFileName,
   readPets,
@@ -28,6 +30,9 @@ import {
 } from "@/lib/pet-templates";
 import { acquirePetQuota, petUpstreamError, releasePetQuota } from "@/lib/pet-quota";
 import { recordUsage } from "@/lib/usage";
+
+// 同一 taskId 的成功轮询只让一个请求下载落盘与计数（并发轮询去重）
+const finalizing = new Set<string>();
 
 function actionSeq(actionId: string): number {
   return PET_ACTIONS.findIndex((a) => a.id === actionId) + 1;
@@ -137,6 +142,19 @@ export async function GET(
     });
   }
 
+  const taskId = state.pendingTaskId;
+
+  // 上游任务可能永久卡在 Processing；超时后清除任务，使用户能重试而非永久锁死
+  if (isPetActionTaskTimedOut(state)) {
+    await clearPetActionTask(id, actionId, undefined, "视频生成超时，请重试");
+    return NextResponse.json({ status: "Fail", error: "视频生成超时，请重试" });
+  }
+
+  // 并发轮询去重：同一 taskId 只让一个请求执行下载与计数
+  if (finalizing.has(taskId)) {
+    return NextResponse.json({ status: "Processing" });
+  }
+
   const apiKey = process.env.MINIMAX_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -145,14 +163,29 @@ export async function GET(
     );
   }
 
+  finalizing.add(taskId);
   try {
-    const result = await queryVideoTask(state.pendingTaskId, apiKey);
+    const result = await queryVideoTask(taskId, apiKey);
     if (PENDING_VIDEO_STATUSES.includes(result.status)) {
       return NextResponse.json({ status: result.status });
     }
     if (result.status === "Fail") {
       await clearPetActionTask(id, actionId, undefined, "视频生成失败，请重试");
       return NextResponse.json({ status: "Fail", error: "视频生成失败，请重试" });
+    }
+
+    // 幂等：并发轮询或重试可能已先完成落盘，重读状态避免重复下载与重复计数
+    try {
+      const freshPet = await loadPet(id);
+      const freshState = freshPet?.actions.find((a) => a.actionId === actionId);
+      if (freshState && isPetActionFinalized(freshState)) {
+        return NextResponse.json({
+          status: "Success",
+          videoUrl: freshState.videoUrl,
+        });
+      }
+    } catch (err) {
+      console.warn("宠物视频幂等检查读取状态失败", err);
     }
 
     const downloadUrl = await retrieveVideoDownloadUrl(result.fileId!, apiKey);
@@ -175,5 +208,7 @@ export async function GET(
   } catch (err) {
     const { message, status } = petUpstreamError(err, "查询视频任务失败");
     return NextResponse.json({ error: message }, { status });
+  } finally {
+    finalizing.delete(taskId);
   }
 }

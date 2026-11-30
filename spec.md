@@ -50,7 +50,7 @@
   - 方案：上游无原生视频续写接口，采用「尾帧作首帧」标准衔接——浏览器 canvas 截取上一段视频最后一帧作为新任务 first_frame_image，普通图生视频链路（校验/模型选择/轮询/落盘/配额）全复用
   - lib/video-frame.ts（新增）：frameSeekTime 纯函数（mp4 duration 贴边有误差，统一回退 FRAME_SEEK_BACKFILL_SEC=0.1s，非法时长钳 0）+ extractLastFrame（游离 <video> 加载同源 /generated/ mp4，seeked 后 canvas 导出 JPEG q=0.92 Data URL；加载失败/尺寸无效/canvas 不可用显式报错）
   - lib/storage.ts：parseImageDataUrl（严格正则 jpeg/png/webp，jpeg 归一 jpg 扩展名）、saveDataUrlImage（落盘规范命名 {timestamp}-1.{ext}，超出 maxBytes 抛错且不留文件）、makeContinuationEntry（单图批次：图片=尾帧截图、remoteUrl 置空、pendingVideo 内嵌，model/aspectRatio/style 继承来源记录）；lib/video.ts 提取 VIDEO_FRAME_MAX_MB 消除魔鬼数字
-  - POST /api/video：请求体增 continuation{frameImage,sourceHistoryId}——首帧必须为 Data URL 且 ≤20MB、来源历史必须存在，续生同样可选配尾帧（仅本地上传/历史图路径，无同批图）；顺序为先 createVideoTask 成功再尾帧落盘 + appendHistory（任务创建失败零残留；建任务后写盘失败仅告警，与图生视频挂载失败同策略），响应返回 taskId/historyId/imageIndex/frameUrl；apiKey/inflight/额度检查提取为 acquireQuota 供两模式共用；GET 轮询不改
+  - POST /api/video：请求体增 continuation{frameImage,sourceHistoryId}——首帧必须为 Data URL 且 ≤20MB、来源历史必须存在，续生同样可选配尾帧（仅本地上传/历史图路径，无同批图）；顺序为先落盘首帧再 createVideoTask + appendHistory（首帧落盘失败则不调用上游，避免任务已计费却无记录可恢复；建任务失败可能残留孤儿首帧文件属低频边界，见第 22 条），响应返回 taskId/historyId/imageIndex/frameUrl；apiKey/inflight/额度检查提取为 acquireQuota 供两模式共用；GET 轮询不改（幂等与超时增强见第 22 条）
   - page.tsx：DialogTarget 联合类型 image|continuation；「继续生成」按钮挂在结果区完成视频下与历史区视频缩略图下（截取中禁用防并发、文案切「提取尾帧…」）；续生任务 submitting 期挂临时 uuid 键（taskKey），POST 成功后迁移至 `${新historyId}:0` 复合键并 refreshHistory——刷新恢复、就地重试、再续生自此均走普通链路；VideoDialog 增 continuationFrame prop（首帧缩略图 + 「从上一段最后一帧继续生成」说明），续生模式提示词留空、otherImages 为空；handleVideoSubmit 按 mode 分发
   - 测试先行：parseImageDataUrl 11 例（三类合法/jpeg 归一/8 类非法）、saveDataUrlImage 3 例（命名落盘/maxBytes 无残留/非法拒）、makeContinuationEntry 2 例（字段继承/style 缺省省略）、frameSeekTime 8 例（回退/钳位/NaN/Infinity）
   - 已知边界：首帧 Data URL 上传体积随分辨率增长（1080P JPEG 约几百 KB，远低于 20MB 上限）；续生中间记录与普通批次同样参与收藏/截断/删除（删除会连带清掉尾帧截图与视频，链条自此中断，符合预期）；README 同步）
@@ -126,3 +126,8 @@
    - UI：`app/page.tsx` 参考图移除后可重复选同一文件；`app/pets/[id]/page.tsx` 刷新成功清除陈旧错误提示
    - 未改：历史 / 用量 / 宠物 JSON 的无锁读改写仍属已知边界（个人工具可接受，避免过度工程）
    - 测试先行：新增 26 例失败用例 → 修复后 349 例全绿；lint / build 通过；README 同步）
+- 22. 第二轮全面代码检视与修复 ✅（已完成：
+    - 中：`lib/pet-quota.ts` 的 `acquirePetQuota` 此前先 `await readToday()` 再 `inflight++`，同一 tick 的并发请求可全部通过 `inflight >= MAX_CONCURRENT_GENERATIONS` 检查而一起超限（与第 21 条 generate/video 路由同类遗漏）→ 改为先同步占槽、读用量失败或额度超限分支回退；新增表格驱动并发用例（上限+1 个并发只放行上限个）
+    - 中：`GET /api/pets/[id]/actions` 轮询此前不幂等、也无超时——并发轮询会重复下载落盘并重复 `recordUsage("videos", 1)`，上游卡在 Processing 时该动作因 `hasPendingAction` 拒绝而永久无法重试 → `lib/pets.ts` 新增纯函数 `isPetActionFinalized` / `isPetActionTaskTimedOut`（表格驱动 10 例），GET 改为：超时（>15 分钟）清除任务并提示重试、同 taskId 用 `finalizing` Set 去重并发轮询、Success 落盘前重读状态命中「已有成片且无待处理任务」直接返回缓存
+    - 中低：视频续生此前先 `createVideoTask`（已计费）再落盘首帧，落盘失败时任务无历史记录可恢复 → 颠倒为先落盘首帧、失败直接返回 500 不调用上游；建任务失败残留的孤儿首帧文件属低频磁盘异常边界（同历史截断的孤儿文件口径）；原第 10 条「建任务后写盘失败仅告警」的描述同步更正
+    - 测试先行：新增 11 例失败用例（并发 1 + 幂等/超时纯函数 10）→ 修复后 360 例全绿；lint / tsc / build 通过；README 同步）
