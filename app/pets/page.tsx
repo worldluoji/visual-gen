@@ -7,6 +7,7 @@ import {
   useEffect,
   useState,
   type ChangeEvent,
+  type DragEvent,
   type FormEvent,
 } from "react";
 import { isBlurry } from "@/lib/pet-clarity";
@@ -17,12 +18,43 @@ import {
   PET_PHOTO_MIN,
   type Pet,
 } from "@/lib/pet-types";
+import {
+  ArrowRightIcon,
+  BulbIcon,
+  CameraIcon,
+  CloseIcon,
+  ExternalIcon,
+  FilmIcon,
+  ImageIcon,
+  PawIcon,
+  ShieldIcon,
+  SparkIcon,
+  UploadIcon,
+} from "@/components/icons";
 
 interface Upload {
   name: string;
   dataUrl: string;
   score: number;
 }
+
+const STEPS = [
+  {
+    icon: CameraIcon,
+    title: "上传照片",
+    desc: `3—5 张清晰照片，正脸、全身与不同角度各一张。`,
+  },
+  {
+    icon: SparkIcon,
+    title: "生成基准形象",
+    desc: "AI 融合你的照片，得到一张统一的 3D 卡通基准图。",
+  },
+  {
+    icon: PawIcon,
+    title: "玩转分身",
+    desc: "一键生成职业卡、表情包与动作视频，还能分享给朋友。",
+  },
+];
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -40,6 +72,7 @@ export default function PetsPage() {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [dragging, setDragging] = useState(false);
 
   const refresh = useCallback(() => {
     fetch("/api/pets")
@@ -54,12 +87,14 @@ export default function PetsPage() {
     refresh();
   }, [refresh]);
 
-  async function handleFiles(e: ChangeEvent<HTMLInputElement>) {
+  async function processFiles(files: File[]) {
     setError("");
-    const files = Array.from(e.target.files ?? []).slice(0, PET_PHOTO_MAX);
+    if (files.length === 0) {
+      return;
+    }
     try {
       const next = await Promise.all(
-        files.map(async (file) => {
+        files.slice(0, PET_PHOTO_MAX).map(async (file) => {
           const dataUrl = await readAsDataUrl(file);
           return {
             name: file.name,
@@ -72,6 +107,18 @@ export default function PetsPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "照片读取失败");
     }
+  }
+
+  function handleFiles(e: ChangeEvent<HTMLInputElement>) {
+    void processFiles(Array.from(e.target.files ?? []));
+    // 允许重复选择同一文件
+    e.target.value = "";
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragging(false);
+    void processFiles(Array.from(e.dataTransfer.files));
   }
 
   async function handleCreate(e: FormEvent) {
@@ -104,97 +151,264 @@ export default function PetsPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">宠物 AI 分身</h1>
-        <Link href="/" className="text-sm text-zinc-500 hover:underline">
-          返回生图
-        </Link>
+    <main className="page-shell">
+      <section className="fade-up flex flex-col gap-3">
+        <span className="eyebrow">Pet Avatar Studio</span>
+        <h1 className="hero-title">
+          给你的毛孩子，<span className="gradient-text">一个 AI 分身</span>
+        </h1>
+        <p className="hero-subtitle">
+          几张照片，生成专属基准形象；职业卡、表情包与动作视频一键搞定，还可以生成分享页和朋友一起玩。
+        </p>
+      </section>
+
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <form onSubmit={handleCreate} className="panel panel-pad flex flex-col gap-5 fade-up">
+          <div>
+            <h2 className="section-title">创建新分身</h2>
+            <p className="section-subtitle">先起个名字，再挑几张好看的照片。</p>
+          </div>
+
+          {error && (
+            <div role="alert" className="toast toast-error fade-up">
+              <ShieldIcon style={{ fontSize: "1.1rem", flexShrink: 0 }} />
+              <span className="min-w-0 break-words">{error}</span>
+            </div>
+          )}
+
+          <div className="flex flex-col">
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor="pet-name" className="field-label">宠物名字</label>
+              <span className="char-count">{name.length}/{PET_NAME_MAX_LENGTH}</span>
+            </div>
+            <input
+              id="pet-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={PET_NAME_MAX_LENGTH}
+              placeholder="例如：旺财"
+              className="field"
+            />
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="field-label !mb-0">上传照片</span>
+              <span className="char-count">
+                已选 {uploads.length} / {PET_PHOTO_MAX}
+              </span>
+            </div>
+
+            <div
+              className={`dropzone${dragging ? " dropzone-active" : ""}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setDragging(false);
+                }
+              }}
+              onDrop={handleDrop}
+            >
+              <label htmlFor="pet-photos" className="flex cursor-pointer flex-col items-center gap-2">
+                <input
+                  id="pet-photos"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={handleFiles}
+                  className="hidden"
+                />
+                <span className="dropzone-icon">
+                  <UploadIcon style={{ fontSize: "1.35rem" }} />
+                </span>
+                <span className="text-sm font-medium">
+                  拖入照片，或<span className="text-accent">点击选择</span>
+                </span>
+                <span className="text-xs text-muted">
+                  JPG / PNG / WebP · 单张 &lt; 10MB · 正脸、全身、不同角度
+                </span>
+              </label>
+            </div>
+
+            {uploads.length > 0 && (
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {uploads.map((upload, i) => {
+                  const blurry = isBlurry(upload.score);
+                  return (
+                    <li key={`${upload.name}-${i}`} className="thumb-card fade-up">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={upload.dataUrl}
+                        alt={upload.name}
+                        className="aspect-square w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUploads((prev) => prev.filter((_, index) => index !== i))
+                        }
+                        aria-label={`移除 ${upload.name}`}
+                        className="thumb-remove"
+                      >
+                        <CloseIcon style={{ fontSize: "0.85rem" }} />
+                      </button>
+                      <div className="flex flex-col gap-1.5 p-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs text-muted">{upload.name}</span>
+                          <span className={`badge ${blurry ? "badge-warning" : "badge-success"}`}>
+                            {blurry ? "偏模糊" : "清晰"}
+                          </span>
+                        </div>
+                        <div className="clarity-bar">
+                          <div
+                            className={`clarity-fill${blurry ? " clarity-fill-low" : ""}`}
+                            style={{ width: `${Math.min(100, Math.round(upload.score))}%` }}
+                          />
+                        </div>
+                        <span className="text-[0.6875rem] text-faint">
+                          清晰度 {Math.round(upload.score)}
+                          {blurry ? " · 建议重拍" : " · 合格"}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {uploads.length > 0 && uploads.length < PET_PHOTO_MIN && (
+              <p className="badge badge-warning w-fit">
+                还需要 {PET_PHOTO_MIN - uploads.length} 张
+              </p>
+            )}
+          </div>
+
+          <div className="divider" />
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={busy || uploads.length < PET_PHOTO_MIN || !name.trim()}
+              className="btn btn-primary"
+            >
+              {busy ? (
+                <>
+                  <span className="spin-slow inline-flex">
+                    <SparkIcon />
+                  </span>
+                  创建中…
+                </>
+              ) : (
+                <>
+                  <PawIcon />
+                  创建宠物分身
+                  <ArrowRightIcon />
+                </>
+              )}
+            </button>
+            <span className="text-xs text-faint">创建后将进入工作台，可继续生成各种内容。</span>
+          </div>
+        </form>
+
+        <aside className="flex flex-col gap-4">
+          <div className="panel panel-pad">
+            <h2 className="section-title">只需三步</h2>
+            <ol className="mt-4 flex flex-col gap-4">
+              {STEPS.map(({ icon: StepIcon, title, desc }, i) => (
+                <li key={title} className="step-card">
+                  <span className="step-number">{i + 1}</span>
+                  <div className="flex flex-col gap-1">
+                    <span className="flex items-center gap-1.5 text-sm font-medium">
+                      <StepIcon style={{ fontSize: "0.9rem", color: "var(--accent)" }} />
+                      {title}
+                    </span>
+                    <span className="text-xs leading-relaxed text-muted">{desc}</span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <div className="panel panel-pad">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <BulbIcon style={{ color: "var(--accent)" }} />
+              拍摄小贴士
+            </h3>
+            <ul className="mt-3 flex flex-col gap-2 text-xs leading-relaxed text-muted">
+              <li>· 光线充足、五官清晰，避免逆光与遮挡</li>
+              <li>· 背景尽量干净，主体占画面大部分</li>
+              <li>· 正脸、全身、侧面各一张，一致性更好</li>
+              <li>· 系统会自动检测清晰度，偏模糊会提示重拍</li>
+            </ul>
+          </div>
+        </aside>
       </div>
 
-      {error && (
-        <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-          {error}
-        </div>
-      )}
-
-      <form onSubmit={handleCreate} className="flex flex-col gap-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="pet-name" className="text-sm font-medium">宠物名字</label>
-          <input
-            id="pet-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={PET_NAME_MAX_LENGTH}
-            placeholder="例如：旺财"
-            className="rounded-lg border border-zinc-300 bg-white p-2 text-sm outline-none dark:border-zinc-700 dark:bg-zinc-900"
-          />
+      <section className="mt-12 flex flex-col gap-4">
+        <div className="panel-header !mb-0">
+          <div className="flex flex-col gap-1">
+            <h2 className="section-title">我的宠物</h2>
+            <p className="section-subtitle">已创建的分身都在这里，点卡片继续创作。</p>
+          </div>
+          <span className="badge badge-neutral">{pets.length} 只</span>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium">
-            上传照片（{PET_PHOTO_MIN}—{PET_PHOTO_MAX} 张：正脸、全身、不同角度）
-          </span>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            onChange={handleFiles}
-            className="text-sm"
-          />
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {uploads.map((upload, i) => (
-              <li key={`${upload.name}-${i}`} className="rounded-lg border border-zinc-200 p-2 dark:border-zinc-800">
-                <img
-                  src={upload.dataUrl}
-                  alt={upload.name}
-                  className="aspect-square w-full rounded-md object-cover"
-                />
-                <p className="mt-1 truncate text-xs text-zinc-500">{upload.name}</p>
-                <p className={`text-xs ${isBlurry(upload.score) ? "text-amber-600" : "text-green-600"}`}>
-                  清晰度 {Math.round(upload.score)}
-                  {isBlurry(upload.score) ? " · 偏模糊，建议重拍" : " · 合格"}
-                </p>
-              </li>
-            ))}
-          </ul>
-          {uploads.length > 0 && uploads.length < PET_PHOTO_MIN && (
-            <p className="text-xs text-amber-600">还需要 {PET_PHOTO_MIN - uploads.length} 张</p>
-          )}
-        </div>
-
-        <button
-          type="submit"
-          disabled={busy || uploads.length < PET_PHOTO_MIN || !name.trim()}
-          className="w-fit rounded-lg bg-black px-4 py-2 text-sm text-white disabled:opacity-40 dark:bg-white dark:text-black"
-        >
-          {busy ? "创建中…" : "创建宠物分身"}
-        </button>
-      </form>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">我的宠物（{pets.length}）</h2>
         {pets.length === 0 ? (
-          <p className="text-sm text-zinc-500">还没有宠物，上传照片开始吧。</p>
+          <div className="empty-state">
+            <span className="empty-state-icon">
+              <PawIcon style={{ fontSize: "1.4rem" }} />
+            </span>
+            <span>还没有宠物，上传照片开始吧。</span>
+          </div>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid gap-4 sm:grid-cols-2">
             {pets.map((pet) => (
-              <li key={pet.id} className="flex gap-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-                <img
-                  src={pet.baseImage ?? pet.photos[0]?.url}
-                  alt={pet.name}
-                  className="h-20 w-20 shrink-0 rounded-lg object-cover"
-                />
-                <div className="flex flex-col gap-1 text-sm">
-                  <Link href={`/pets/${pet.id}`} className="font-medium hover:underline">
-                    {pet.name}
-                  </Link>
-                  <span className="text-xs text-zinc-500">
-                    {pet.baseImage ? "已生成基准形象" : "待生成基准形象"} · 职业卡 {pet.cards.length} 张 · 动作 {pet.actions.filter((a) => a.videoUrl).length} 个
-                  </span>
-                  <Link href={`/share/${pet.id}`} className="w-fit text-xs text-blue-600 hover:underline">
-                    分享页 →
-                  </Link>
+              <li key={pet.id} className="generation-card">
+                <div className="flex gap-4">
+                  <div className="media-frame media-zoom h-24 w-24 shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={pet.baseImage ?? pet.photos[0]?.url}
+                      alt={pet.name}
+                    />
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/pets/${pet.id}`}
+                        className="truncate text-base font-semibold transition-colors hover:text-accent"
+                      >
+                        {pet.name}
+                      </Link>
+                      <span
+                        className={`badge ${pet.baseImage ? "badge-success" : "badge-warning"}`}
+                      >
+                        {pet.baseImage ? "形象已就绪" : "待生成基准图"}
+                      </span>
+                    </div>
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                      <span className="inline-flex items-center gap-1">
+                        <ImageIcon style={{ fontSize: "0.8rem" }} />
+                        职业卡 {pet.cards.length}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <FilmIcon style={{ fontSize: "0.8rem" }} />
+                        动作 {pet.actions.filter((a) => a.videoUrl).length}
+                      </span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <Link href={`/pets/${pet.id}`} className="icon-link">
+                        进入工作台 <ArrowRightIcon />
+                      </Link>
+                      <Link href={`/share/${pet.id}`} className="icon-link">
+                        分享页 <ExternalIcon />
+                      </Link>
+                    </div>
+                  </div>
                 </div>
               </li>
             ))}

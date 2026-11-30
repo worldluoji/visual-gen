@@ -11,7 +11,50 @@ import {
   memeCaption,
 } from "@/lib/pet-templates";
 import type { Pet } from "@/lib/pet-types";
+import { CopyLinkButton } from "@/components/copy-link-button";
+import { LightboxImage } from "@/components/lightbox-image";
+import {
+  ArrowLeftIcon,
+  CameraIcon,
+  ExternalIcon,
+  FilmIcon,
+  ImageIcon,
+  PawIcon,
+  RefreshIcon,
+  SparkIcon,
+  SpinnerIcon,
+  WandIcon,
+} from "@/components/icons";
 import { MemeCard } from "../meme-card";
+
+type Tab = "overview" | "cards" | "memes" | "actions";
+
+const TABS = [
+  {
+    id: "overview",
+    label: "总览",
+    icon: SparkIcon,
+    desc: "查看基准形象与整体创作进度。",
+  },
+  {
+    id: "cards",
+    label: "职业卡",
+    icon: ImageIcon,
+    desc: "六个职业模板，一键生成专属卡片。",
+  },
+  {
+    id: "memes",
+    label: "表情包",
+    icon: CameraIcon,
+    desc: "夸张表情加中文文案，下载即玩。",
+  },
+  {
+    id: "actions",
+    label: "动作小剧场",
+    icon: FilmIcon,
+    desc: "点头、卖萌、招手，让分身动起来。",
+  },
+] as const;
 
 export default function PetDetailPage({
   params,
@@ -22,6 +65,7 @@ export default function PetDetailPage({
   const [pet, setPet] = useState<Pet | null>(null);
   const [error, setError] = useState("");
   const [busyKey, setBusyKey] = useState("");
+  const [tab, setTab] = useState<Tab>("overview");
   const preloadStarted = useRef(false);
 
   const refresh = useCallback(() => {
@@ -143,135 +187,405 @@ export default function PetDetailPage({
 
   if (!pet) {
     return (
-      <main className="mx-auto w-full max-w-3xl px-4 py-8">
-        <p className="text-sm text-zinc-500">{error || "加载中…"}</p>
+      <main className="page-shell">
+        <div className="panel panel-pad flex items-center gap-3 text-sm text-muted">
+          <span className="spin-slow inline-flex text-accent">
+            <SpinnerIcon />
+          </span>
+          {error || "加载中…"}
+        </div>
       </main>
     );
   }
 
+  const cardCount = pet.cards.filter((c) => c.cardUrl).length;
+  const memeCount = pet.cards.filter((c) => c.memeUrl).length;
+  const videoCount = pet.actions.filter((a) => a.videoUrl).length;
+  const pendingCount = pet.actions.filter((a) => a.pendingTaskId).length;
+  const stats = [
+    { value: cardCount, label: "职业卡", icon: ImageIcon },
+    { value: memeCount, label: "表情包", icon: CameraIcon },
+    { value: videoCount, label: "动作视频", icon: FilmIcon },
+  ];
+
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{pet.name} · AI 分身</h1>
-        <div className="flex gap-4 text-sm">
-          <Link href="/pets" className="text-zinc-500 hover:underline">我的宠物</Link>
-          <Link href={`/share/${id}`} className="text-blue-600 hover:underline">分享页 →</Link>
+    <main className="page-shell">
+      <section className="fade-up flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-2">
+          <Link href="/pets" className="icon-link w-fit">
+            <ArrowLeftIcon /> 返回宠物列表
+          </Link>
+          <span className="eyebrow">AI Avatar Studio</span>
+          <h1 className="hero-title">
+            {pet.name}
+            <span className="ml-2 align-middle text-base font-normal tracking-normal text-muted">
+              · AI 分身
+            </span>
+          </h1>
+          <p className="hero-subtitle">
+            基准形象是所有内容的起点。生成之后，职业卡、表情包与动作视频都会沿用同一套风格。
+          </p>
         </div>
-      </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => refresh()}
+            className="btn btn-icon"
+            aria-label="刷新宠物数据"
+            title="刷新"
+          >
+            <RefreshIcon />
+          </button>
+          <CopyLinkButton path={`/share/${id}`} />
+          <Link href={`/share/${id}`} className="btn btn-secondary btn-sm">
+            <ExternalIcon /> 打开分享页
+          </Link>
+        </div>
+      </section>
 
       {error && (
-        <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-          {error}
+        <div role="alert" className="toast toast-error mt-6 fade-up">
+          <SpinnerIcon style={{ fontSize: "1.05rem", flexShrink: 0 }} />
+          <span className="min-w-0 break-words">{error}</span>
         </div>
       )}
 
-      <section className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-        <h2 className="text-lg font-medium">基准形象</h2>
-        {pet.baseImage ? (
-          <img
-            src={pet.baseImage}
-            alt={`${pet.name}的基准形象`}
-            className="aspect-square w-full max-w-xs rounded-lg object-cover"
-          />
-        ) : (
+      <div className="tabs mt-8 fade-up" role="tablist" aria-label="分身内容">
+        {TABS.map(({ id: tabId, label, icon: TabIcon }) => (
           <button
+            key={tabId}
             type="button"
-            onClick={() => generate("base")}
-            disabled={busyKey === "base"}
-            className="w-fit rounded-lg bg-black px-4 py-2 text-sm text-white disabled:opacity-40 dark:bg-white dark:text-black"
+            role="tab"
+            aria-selected={tab === tabId}
+            onClick={() => setTab(tabId)}
+            className={`tab${tab === tabId ? " tab-active" : ""}`}
           >
-            {busyKey === "base" ? "生成中…（约 1 分钟）" : "生成基准形象"}
+            <TabIcon style={{ fontSize: "0.9rem" }} />
+            {label}
           </button>
-        )}
-      </section>
+        ))}
+      </div>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">职业卡 · 表情包</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {PET_PROFESSIONS.map((p) => {
-            const card = pet.cards.find((c) => c.templateId === p.id);
-            return (
-              <div key={p.id} className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">{p.name}</span>
-                  <div className="flex gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => generate("card", p.id)}
-                      disabled={!pet.baseImage || busyKey !== ""}
-                      className="text-blue-600 hover:underline disabled:opacity-40"
-                    >
-                      {busyKey === `${p.id}-card` ? "生成中…" : card?.cardUrl ? "重做卡片" : "生成卡片"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => generate("meme", p.id)}
-                      disabled={!pet.baseImage || busyKey !== ""}
-                      className="text-blue-600 hover:underline disabled:opacity-40"
-                    >
-                      {busyKey === `${p.id}-meme` ? "生成中…" : card?.memeUrl ? "重做表情" : "生成表情包"}
-                    </button>
-                  </div>
+      <div className="mt-6 flex flex-col gap-6" role="tabpanel">
+        {tab === "overview" && (
+          <>
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+              <div className="panel panel-pad flex flex-col gap-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="section-title">基准形象</h2>
+                  {pet.baseImage && <span className="badge badge-success">已就绪</span>}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {card?.cardUrl ? (
-                    <img src={card.cardUrl} alt={`${pet.name}的${p.name}职业卡`} className="aspect-square w-full rounded-lg object-cover" />
-                  ) : (
-                    <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed text-xs text-zinc-400">职业卡</div>
-                  )}
-                  {card?.memeUrl ? (
-                    <MemeCard
-                      src={card.memeUrl}
-                      caption={memeCaption(pet.name, p.name)}
-                      fileName={`${pet.name}-${p.name}-表情包.png`}
+                {pet.baseImage ? (
+                  <>
+                    <LightboxImage
+                      src={pet.baseImage}
+                      alt={`${pet.name}的基准形象`}
+                      className="aspect-square w-full"
+                      caption={`${pet.name} · 基准形象`}
                     />
-                  ) : (
-                    <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed text-xs text-zinc-400">表情包</div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">动作小剧场</h2>
-        <p className="text-xs text-zinc-500">建好基准形象后自动生成点头、卖萌、招手；其余可点按钮生成。</p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {PET_ACTIONS.map((action) => {
-            const state = pet.actions.find((a) => a.actionId === action.id);
-            return (
-              <div key={action.id} className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="font-medium">{action.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => startAction(action.id)}
-                    disabled={!pet.baseImage || Boolean(state?.pendingTaskId) || busyKey !== ""}
-                    className="text-xs text-blue-600 hover:underline disabled:opacity-40"
-                  >
-                    {busyKey === `action-${action.id}`
-                      ? "提交中…"
-                      : state?.pendingTaskId
-                        ? "生成中…"
-                        : state?.videoUrl
-                          ? "重做"
-                          : "生成"}
-                  </button>
-                </div>
-                {state?.videoUrl ? (
-                  <video src={state.videoUrl} controls playsInline className="w-full rounded-lg bg-black" />
+                    <p className="text-xs leading-relaxed text-muted">
+                      所有职业卡与视频都基于这张形象生成，点击图片可放大查看。
+                    </p>
+                  </>
                 ) : (
-                  <div className="flex aspect-video items-center justify-center rounded-lg border border-dashed text-xs text-zinc-400">
-                    {state?.error ?? (state?.pendingTaskId ? "视频生成中，稍后刷新…" : "尚未生成")}
+                  <div className="empty-state">
+                    <span className="empty-state-icon">
+                      <WandIcon style={{ fontSize: "1.35rem" }} />
+                    </span>
+                    <span>基准形象还没生成，先让 AI 认识一下它吧。</span>
+                    <button
+                      type="button"
+                      onClick={() => void generate("base")}
+                      disabled={busyKey === "base"}
+                      className="btn btn-primary btn-sm"
+                    >
+                      {busyKey === "base" ? (
+                        <>
+                          <SpinnerIcon className="spin-slow" /> 生成中…
+                        </>
+                      ) : (
+                        <>
+                          <SparkIcon /> 生成基准形象
+                        </>
+                      )}
+                    </button>
+                    <span className="text-xs text-faint">约需 1 分钟</span>
                   </div>
                 )}
               </div>
-            );
-          })}
-        </div>
-      </section>
+
+              <div className="flex flex-col gap-4">
+                <div className="panel panel-pad">
+                  <h2 className="section-title">创作进度</h2>
+                  <div className="mt-4 grid grid-cols-3 gap-3">
+                    {stats.map(({ value, label, icon: StatIcon }) => (
+                      <div key={label} className="stat">
+                        <span className="stat-value">{value}</span>
+                        <span className="stat-label">
+                          <StatIcon style={{ fontSize: "0.7rem" }} /> {label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {pendingCount > 0 && (
+                    <p className="mt-3 text-xs text-muted">
+                      还有 {pendingCount} 个视频正在生成，完成后会自动刷新。
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {TABS.filter((t) => t.id !== "overview").map(
+                    ({ id: tabId, label, icon: QuickIcon, desc }) => (
+                      <button
+                        key={tabId}
+                        type="button"
+                        onClick={() => setTab(tabId as Tab)}
+                        className="generation-card text-left"
+                      >
+                        <span className="flex items-center gap-2 text-sm font-semibold">
+                          <QuickIcon style={{ color: "var(--accent)" }} />
+                          {label}
+                        </span>
+                        <span className="text-xs leading-relaxed text-muted">{desc}</span>
+                        <span className="icon-link">
+                          去创作 <ArrowLeftIcon className="rotate-180" />
+                        </span>
+                      </button>
+                    ),
+                  )}
+                </div>
+
+                <div className="panel panel-pad">
+                  <h3 className="text-sm font-semibold">一致性小提示</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-muted">
+                    职业卡与表情包分别独立生成，视频以基准图为首帧。想要更像它，可以补充更多角度清晰的照片后重新创建基准形象。目前只保证神似，不做像素级微调。
+                  </p>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {(tab === "cards" || tab === "memes") && (
+          <section className="flex flex-col gap-4">
+            <div className="panel-header !mb-0">
+              <div className="flex flex-col gap-1">
+                <h2 className="section-title">
+                  {tab === "cards" ? "职业卡" : "表情包"}
+                </h2>
+                <p className="section-subtitle">
+                  {tab === "cards"
+                    ? "六个职业模板，每张卡片独立生成；点击图片可放大。"
+                    : "夸张表情版加中文文案，可直接下载分享。"}
+                </p>
+              </div>
+              <span className="badge badge-neutral">
+                {tab === "cards" ? cardCount : memeCount} / {PET_PROFESSIONS.length}
+              </span>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {PET_PROFESSIONS.map((p) => {
+                const card = pet.cards.find((c) => c.templateId === p.id);
+                const canGenerate = Boolean(pet.baseImage) && busyKey === "";
+                return (
+                  <div key={p.id} className="generation-card">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold">{p.name}</span>
+                      <span className="badge badge-neutral">
+                        {tab === "cards"
+                          ? card?.cardUrl
+                            ? "已生成"
+                            : "未生成"
+                          : card?.memeUrl
+                            ? "已生成"
+                            : "未生成"}
+                      </span>
+                    </div>
+
+                    {tab === "cards" ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        {card?.cardUrl ? (
+                          <LightboxImage
+                            src={card.cardUrl}
+                            alt={`${pet.name}的${p.name}职业卡`}
+                            className="aspect-square w-full"
+                          />
+                        ) : (
+                          <div className="flex aspect-square items-center justify-center rounded-xl border border-dashed text-xs text-faint">
+                            职业卡
+                          </div>
+                        )}
+                        {card?.memeUrl ? (
+                          <LightboxImage
+                            src={card.memeUrl}
+                            alt={`${pet.name}的${p.name}表情原图`}
+                            className="aspect-square w-full"
+                          />
+                        ) : (
+                          <div className="flex aspect-square items-center justify-center rounded-xl border border-dashed text-xs text-faint">
+                            表情原图
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-2">
+                        {card?.memeUrl ? (
+                          <MemeCard
+                            src={card.memeUrl}
+                            caption={memeCaption(pet.name, p.name)}
+                            fileName={`${pet.name}-${p.name}-表情包.png`}
+                          />
+                        ) : (
+                          <div className="flex aspect-square items-center justify-center rounded-xl border border-dashed text-xs text-faint">
+                            表情包
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="card-actions">
+                      {tab === "cards" && (
+                        <button
+                          type="button"
+                          onClick={() => void generate("card", p.id)}
+                          disabled={!canGenerate}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          {busyKey === `${p.id}-card` ? (
+                            <SpinnerIcon className="spin-slow" />
+                          ) : (
+                            <ImageIcon />
+                          )}
+                          {busyKey === `${p.id}-card`
+                            ? "生成中…"
+                            : card?.cardUrl
+                              ? "重做卡片"
+                              : "生成卡片"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void generate("meme", p.id)}
+                        disabled={!canGenerate}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        {busyKey === `${p.id}-meme` ? (
+                          <SpinnerIcon className="spin-slow" />
+                        ) : (
+                          <CameraIcon />
+                        )}
+                        {busyKey === `${p.id}-meme`
+                          ? "生成中…"
+                          : tab === "cards"
+                            ? card?.memeUrl
+                              ? "重做表情"
+                              : "生成表情"
+                            : card?.memeUrl
+                              ? "重做表情包"
+                              : "生成表情包"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {tab === "actions" && (
+          <section className="flex flex-col gap-4">
+            <div className="panel-header !mb-0">
+              <div className="flex flex-col gap-1">
+                <h2 className="section-title">动作小剧场</h2>
+                <p className="section-subtitle">
+                  基准图就绪后自动生成点头、卖萌、招手；其余可点按钮生成。
+                </p>
+              </div>
+              <span className="badge badge-neutral">
+                {videoCount} / {PET_ACTIONS.length}
+              </span>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {PET_ACTIONS.map((action) => {
+                const state = pet.actions.find((a) => a.actionId === action.id);
+                const pending = Boolean(state?.pendingTaskId);
+                const canGenerate =
+                  Boolean(pet.baseImage) && !pending && busyKey === "";
+                return (
+                  <div key={action.id} className="generation-card media-card">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-sm font-semibold">
+                        <FilmIcon style={{ color: "var(--accent)" }} />
+                        {action.name}
+                      </span>
+                      <span
+                        className={`badge ${
+                          state?.videoUrl
+                            ? "badge-success"
+                            : pending
+                              ? "badge-warning"
+                              : "badge-neutral"
+                        }`}
+                      >
+                        {state?.videoUrl
+                          ? "已完成"
+                          : pending
+                            ? "生成中"
+                            : "未生成"}
+                      </span>
+                    </div>
+
+                    {state?.videoUrl ? (
+                      <div className="media-frame aspect-video">
+                        <video
+                          src={state.videoUrl}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="h-full w-full"
+                        />
+                      </div>
+                    ) : (
+                      <div className="media-frame flex aspect-video flex-col items-center justify-center gap-2 p-3 text-center">
+                        <span className="play-badge" style={{ position: "static", transform: "none" }}>
+                          <FilmIcon />
+                        </span>
+                        <span className="text-xs text-muted">
+                          {state?.error ?? (pending ? "视频生成中，稍后自动刷新…" : "尚未生成")}
+                        </span>
+                        {pending && <span className="skeleton h-1 w-24 rounded-full" />}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => void startAction(action.id)}
+                      disabled={!canGenerate}
+                      className="btn btn-secondary btn-sm w-fit"
+                    >
+                      {busyKey === `action-${action.id}` ? (
+                        <SpinnerIcon className="spin-slow" />
+                      ) : (
+                        <PawIcon />
+                      )}
+                      {busyKey === `action-${action.id}`
+                        ? "提交中…"
+                        : pending
+                          ? "生成中…"
+                          : state?.videoUrl
+                            ? "重做"
+                            : "生成"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </div>
     </main>
   );
 }

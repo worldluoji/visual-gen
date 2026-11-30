@@ -76,6 +76,19 @@
 - `lib/pets.ts` — 宠物数据读写、媒体命名与本地文件转 Data URL
 - `lib/pet-quota.ts` — 宠物生成的并发与每日额度检查
 - `lib/pet-templates.test.ts`、`lib/pet-clarity.test.ts`、`lib/pets.test.ts` — 宠物功能表格驱动单元测试
+- `components/site-header.tsx` — 吸顶导航（当前页高亮）
+- `components/icons.tsx` — 内联 SVG 图标集（零依赖）
+- `components/lightbox-image.tsx` — 可点击放大的图片（ESC / 背景关闭、下载原图）
+- `components/copy-link-button.tsx` — 分享链接复制与即时反馈
+- `lib/usage-limits.ts` — 浏览器与服务端共享的额度常量（纯数据，可在客户端安全导入）
+- `app/not-found.tsx` — 统一风格的 404 页
+
+## 界面与交互
+
+- **全局设计系统**：`app/globals.css` 用 CSS 变量定义浅 / 深两套令牌（暖白墨色 / 深炭紫微光，跟随系统），统一卡片、按钮、表单、徽章、标签页与模态样式；固定柔光背景、玻璃拟态面板、细腻阴影与焦点环；所有动效遵循 `prefers-reduced-motion`。
+- **站点框架**：`components/site-header.tsx` 提供吸顶毛玻璃导航（创作台 / 宠物分身，当前页高亮）；`app/layout.tsx` 补充标题模板与页脚署名；`app/not-found.tsx` 提供同风格 404 页。
+- **宠物分身工作台**：`/pets` 改为拖拽上传 + 清晰度可视化 + 可逐张移除的照片网格，配三步引导与拍摄贴士；`/pets/[id]` 改为总览 / 职业卡 / 表情包 / 动作小剧场四个标签页，含进度统计、图片灯箱、生成中的骨架微光与一键复制分享链接；`/share/[id]` 重做为分享卡片式页面。
+- **零依赖交互组件**：`components/icons.tsx` 内联 SVG 图标；`components/lightbox-image.tsx`、`components/copy-link-button.tsx` 提供放大预览与链接复制反馈；未新增 npm 依赖。
 
 ## 说明
 

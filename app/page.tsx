@@ -48,6 +48,22 @@ import {
 import type { GeneratedImage, HistoryEntry } from "@/lib/storage";
 import type { UsageDay } from "@/lib/usage";
 import { PROMPT_TEMPLATES, recentPrompts } from "@/lib/prompt-templates";
+import {
+  MAX_IMAGES_PER_DAY,
+  MAX_VIDEOS_PER_DAY,
+} from "@/lib/usage-limits";
+import {
+  ArrowRightIcon,
+  DownloadIcon,
+  ImageIcon,
+  PawIcon,
+  RefreshIcon,
+  SparkIcon,
+  StarIcon,
+  TrashIcon,
+  VideoIcon,
+  WandIcon,
+} from "@/components/icons";
 
 const ELAPSED_TICK_MS = 1000;
 const DRAFT_SAVE_DEBOUNCE_MS = 500;
@@ -756,19 +772,23 @@ export default function Home() {
   }, [history, dialogTarget]);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        Visual Gen <span className="text-base font-normal text-zinc-500">MiniMax</span>
-      </h1>
+    <main className="page-shell flex flex-col gap-8">
+      <section className="fade-up flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-2">
+          <span className="eyebrow">AI Creation Studio</span>
+          <h1 className="hero-title">
+            想象力，<span className="gradient-text">一键成像</span>
+          </h1>
+          <p className="hero-subtitle">
+            文生图 · 图生图 · 图生视频 · 视频续生，基于 MiniMax H3 与 Hailuo。
+          </p>
+        </div>
+        <Link href="/pets" className="btn btn-secondary w-fit">
+          <PawIcon /> 宠物 AI 分身 <ArrowRightIcon />
+        </Link>
+      </section>
 
-      <Link
-        href="/pets"
-        className="w-fit rounded-full border border-zinc-300 px-3 py-1 text-sm text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-      >
-        🐾 宠物 AI 分身 →
-      </Link>
-
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} className="panel panel-pad flex flex-col gap-5 fade-up">
         <textarea
           value={prompt}
           onChange={(e) => updatePrompt(e.target.value)}
@@ -781,11 +801,11 @@ export default function Home() {
               e.currentTarget.form?.requestSubmit();
             }
           }}
-          className="rounded-lg border border-zinc-300 bg-white p-3 text-sm text-black outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+          className="field text-base sm:text-sm"
         />
 
-        <div className="-mt-2 flex items-center justify-between">
-          <span className="text-xs text-zinc-400">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="char-count">
             {prompt.length}/{IMAGE_PROMPT_MAX_LENGTH} · Ctrl/⌘+Enter 生成
           </span>
           <div className="flex gap-2">
@@ -798,7 +818,7 @@ export default function Home() {
                 setPreEnhancePrompt(null);
                 setEnhancedPrompt(null);
               }}
-              className="rounded-full border border-zinc-300 px-3 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              className="btn btn-secondary btn-sm"
             >
               撤销增强
             </button>
@@ -807,29 +827,34 @@ export default function Home() {
             type="button"
             disabled={!prompt.trim() || loading || enhanceLoading}
             onClick={() => void handleEnhance()}
-            className="rounded-full border border-zinc-300 px-3 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            className="btn btn-secondary btn-sm"
           >
+            {enhanceLoading ? (
+              <span className="spin-slow inline-flex"><WandIcon /></span>
+            ) : (
+              <WandIcon />
+            )}
             {enhanceLoading ? "增强中…" : "H3 增强"}
           </button>
           </div>
         </div>
 
         {enhancedPrompt !== null && (
-          <span className="-mt-2 text-xs text-green-600 dark:text-green-400">
+          <span className="badge badge-success w-fit">
             已增强 · 生成时不再重复计费
           </span>
         )}
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-muted/60 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-zinc-500">示例</span>
+            <span className="text-xs font-medium text-muted">灵感示例</span>
             {PROMPT_TEMPLATES.map((t) => (
               <button
                 key={t.label}
                 type="button"
                 disabled={loading}
                 onClick={() => updatePrompt(t.prompt)}
-                className="rounded-full border border-zinc-300 px-2.5 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                className="chip"
               >
                 {t.label}
               </button>
@@ -837,7 +862,7 @@ export default function Home() {
           </div>
           {recent.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-zinc-500">最近</span>
+              <span className="text-xs font-medium text-muted">最近写过</span>
               {recent.map((p) => (
                 <button
                   key={p}
@@ -845,7 +870,7 @@ export default function Home() {
                   disabled={loading}
                   title={p}
                   onClick={() => updatePrompt(p)}
-                  className="max-w-56 truncate rounded-full border border-zinc-300 px-2.5 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                  className="chip max-w-56 truncate"
                 >
                   {p}
                 </button>
@@ -854,13 +879,13 @@ export default function Home() {
           )}
         </div>
 
-        <div className="flex flex-wrap gap-4">
-          <label className="flex flex-col gap-1 text-sm text-zinc-700 dark:text-zinc-300">
+        <div className="field-row">
+          <label className="flex flex-col gap-2 text-sm text-soft">
             模型
             <select
               value={model}
               onChange={(e) => setModel(e.target.value as Model)}
-              className="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+              className="field"
             >
               {MODELS.map((m) => (
                 <option key={m} value={m}>
@@ -870,12 +895,12 @@ export default function Home() {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-sm text-zinc-700 dark:text-zinc-300">
+          <label className="flex flex-col gap-2 text-sm text-soft">
             宽高比
             <select
               value={aspectRatio}
               onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}
-              className="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+              className="field"
             >
               {ASPECT_RATIOS.map((r) => (
                 <option key={r} value={r}>
@@ -885,12 +910,12 @@ export default function Home() {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-sm text-zinc-700 dark:text-zinc-300">
+          <label className="flex flex-col gap-2 text-sm text-soft">
             尺寸档位
             <select
               value={area}
               onChange={(e) => setArea(e.target.value as Area)}
-              className="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+              className="field"
             >
               {AREAS.map((a) => (
                 <option key={a} value={a}>
@@ -900,9 +925,9 @@ export default function Home() {
             </select>
           </label>
 
-          <div className="flex flex-col gap-1 text-sm text-zinc-700 dark:text-zinc-300">
+          <div className="flex flex-col gap-2 text-sm text-soft">
             <span>数量</span>
-            <div role="radiogroup" aria-label="数量" className="flex flex-wrap gap-1">
+            <div role="radiogroup" aria-label="数量" className="flex flex-wrap gap-1.5">
               {N_OPTIONS.map((v) => {
                 const selected = n === v;
                 return (
@@ -912,11 +937,7 @@ export default function Home() {
                     role="radio"
                     aria-checked={selected}
                     onClick={() => setN(v)}
-                    className={`rounded-md border px-2.5 py-1.5 text-sm transition-colors ${
-                      selected
-                        ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
-                        : "border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                    }`}
+                    className={`chip min-w-8 justify-center ${selected ? "chip-active font-semibold" : ""}`}
                   >
                     {v}
                   </button>
@@ -927,8 +948,8 @@ export default function Home() {
 
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span className="text-sm text-zinc-700 dark:text-zinc-300">风格</span>
+        <div className="flex flex-col gap-3">
+          <span className="text-sm font-medium text-soft">画面风格</span>
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
             {STYLE_PRESETS.map((s, i) => {
               const selected = styleChoice === s;
@@ -938,23 +959,22 @@ export default function Home() {
                   type="button"
                   onClick={() => setStyleChoice(selected ? "" : s)}
                   aria-pressed={selected}
-                  className={`flex flex-col gap-1 rounded-lg border p-1 transition-colors ${
+                  className={`group flex flex-col gap-1.5 rounded-xl border p-1.5 transition-all ${
                     selected
-                      ? "border-black dark:border-white"
-                      : "border-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                      ? "border-accent bg-accent-soft shadow-sm"
+                      : "border-transparent hover:border-line hover:bg-surface-muted"
                   }`}
                 >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={STYLE_SAMPLE_IMAGES[i]}
                     alt={`${s}风格示例`}
                     loading="lazy"
-                    className="aspect-square w-full rounded-md object-cover"
+                    className="aspect-square w-full rounded-lg object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                   />
                   <span
                     className={`truncate text-center text-xs ${
-                      selected
-                        ? "font-medium text-black dark:text-white"
-                        : "text-zinc-600 dark:text-zinc-400"
+                      selected ? "font-semibold text-accent" : "text-muted"
                     }`}
                   >
                     {s}
@@ -977,26 +997,24 @@ export default function Home() {
                     setStyleChoice(selected ? "" : chip.value)
                   }
                   aria-pressed={selected}
-                  className={`flex flex-col gap-1 rounded-lg border p-1 transition-colors ${
+                  className={`flex flex-col gap-1.5 rounded-xl border p-1.5 transition-all ${
                     selected
-                      ? "border-black dark:border-white"
-                      : "border-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                      ? "border-accent bg-accent-soft shadow-sm"
+                      : "border-transparent hover:border-line hover:bg-surface-muted"
                   }`}
                 >
                   <span
-                    className={`flex aspect-square w-full items-center justify-center rounded-md border border-dashed text-sm ${
+                    className={`flex aspect-square w-full items-center justify-center rounded-lg border border-dashed text-sm ${
                       selected
-                        ? "border-black bg-zinc-100 dark:border-white dark:bg-zinc-800"
-                        : "border-zinc-300 dark:border-zinc-700"
+                        ? "border-accent text-accent"
+                        : "border-line text-faint"
                     }`}
                   >
                     {chip.label === CUSTOM_STYLE ? "✎" : "—"}
                   </span>
                   <span
                     className={`truncate text-center text-xs ${
-                      selected
-                        ? "font-medium text-black dark:text-white"
-                        : "text-zinc-600 dark:text-zinc-400"
+                      selected ? "font-semibold text-accent" : "text-muted"
                     }`}
                   >
                     {chip.label}
@@ -1014,34 +1032,37 @@ export default function Home() {
             maxLength={STYLE_MAX_LENGTH}
             onChange={(e) => setCustomStyle(e.target.value)}
             placeholder="输入自定义风格，例如：复古胶片、水彩插画、3D 皮克斯"
-            className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            className="field"
           />
         )}
 
-        <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1 text-sm text-zinc-700 dark:text-zinc-300">
-            参考图（可选，上传后即为图生图）
+        <div className="flex flex-col gap-3">
+          <span className="text-sm font-medium text-soft">参考图（可选，上传后即为图生图）</span>
+          <label className="dropzone !py-5">
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={handleFileSelect}
-              className="text-sm text-zinc-600 file:mr-3 file:rounded-md file:border-0 file:bg-zinc-100 file:px-3 file:py-1.5 file:text-sm dark:text-zinc-400 dark:file:bg-zinc-800 dark:file:text-white"
+              className="hidden"
             />
-            <span className="text-xs text-zinc-500">
-              支持 JPG / PNG / WebP，小于 10MB；建议上传主体清晰的照片，以获得最佳效果
+            <span className="dropzone-icon">
+              <ImageIcon style={{ fontSize: "1.3rem" }} />
+            </span>
+            <span className="text-sm font-medium">上传一张参考图</span>
+            <span className="text-xs text-muted">
+              JPG / PNG / WebP · 小于 10MB · 主体越清晰，效果越好
             </span>
           </label>
           {refImage && (
-            <div className="flex items-center gap-3">
-              <img
-                src={refImage}
-                alt="参考图预览"
-                className="h-20 w-20 rounded-lg border border-zinc-200 object-cover dark:border-zinc-800"
-              />
+            <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-muted/60 p-2">
+              <div className="media-frame h-16 w-16 shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={refImage} alt="参考图预览" />
+              </div>
               <button
                 type="button"
                 onClick={() => setRefImage(null)}
-                className="text-sm text-zinc-500 underline hover:text-zinc-800 dark:hover:text-zinc-200"
+                className="btn btn-ghost btn-sm"
               >
                 移除参考图
               </button>
@@ -1049,12 +1070,20 @@ export default function Home() {
           )}
         </div>
 
+        <div className="divider" />
+
         <button
           type="submit"
           disabled={loading}
-          className="h-11 rounded-full bg-black px-6 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-black dark:hover:bg-zinc-300"
+          className="btn btn-primary h-11 w-full sm:w-fit"
         >
+          {loading ? (
+            <span className="spin-slow inline-flex"><SparkIcon /></span>
+          ) : (
+            <SparkIcon />
+          )}
           {loading ? "生成中，请稍候…" : "生成图片"}
+          {!loading && <ArrowRightIcon />}
         </button>
       </form>
 
@@ -1063,13 +1092,13 @@ export default function Home() {
           role="alert"
           className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-4 pt-4"
         >
-          <div className="pointer-events-auto flex max-w-xl items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 shadow-lg dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-            <span className="min-w-0 break-words">{error}</span>
+          <div className="toast toast-error pointer-events-auto max-w-xl fade-up">
+            <span className="min-w-0 flex-1 break-words">{error}</span>
             <button
               type="button"
               onClick={() => setError(null)}
               aria-label="关闭提示"
-              className="shrink-0 text-red-400 hover:text-red-700 dark:hover:text-red-200"
+              className="btn btn-ghost btn-sm shrink-0"
             >
               ✕
             </button>
@@ -1084,36 +1113,40 @@ export default function Home() {
               <div
                 key={i}
                 style={{ aspectRatio: skeletonRatio }}
-                className="animate-pulse rounded-lg bg-zinc-200 dark:bg-zinc-800"
+                className="media-frame skeleton"
               >
-                <div className="flex h-full items-center justify-center text-sm text-zinc-400 dark:text-zinc-600">
+                <div className="relative z-10 flex h-full items-center justify-center gap-2 text-sm text-muted">
+                  <span className="spin-slow inline-flex text-accent"><SparkIcon /></span>
                   第 {i + 1} 张生成中…
                 </div>
               </div>
             ))}
           </div>
-          <p className="text-center text-xs text-zinc-500" role="status">
-            已等待 {elapsedSec}s · 完成后将自动定位到结果
+          <p className="text-center text-xs text-muted" role="status">
+            已等待 <span className="font-semibold tabular-nums text-soft">{elapsedSec}s</span> · 完成后将自动定位到结果
           </p>
         </div>
       )}
 
       {!loading && images.length > 0 && (
         <div ref={resultsRef} className="flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              {failedCount > 0
-                ? `成功生成 ${images.length} 张，${failedCount} 张失败`
-                : `已生成 ${images.length} 张`}
-            </p>
-            <div className="flex gap-2">
+          <div className="panel-header !mb-0">
+            <div className="flex flex-col gap-1">
+              <h2 className="section-title">生成结果</h2>
+              <p className="section-subtitle">
+                {failedCount > 0
+                  ? `成功生成 ${images.length} 张，${failedCount} 张失败`
+                  : `已生成 ${images.length} 张`}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
               {failedCount > 0 && lastRequest && (
                 <button
                   type="button"
                   onClick={() =>
                     void runGeneration({ ...lastRequest, n: failedCount })
                   }
-                  className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="btn btn-secondary btn-sm"
                 >
                   重试失败的 {failedCount} 张
                 </button>
@@ -1121,9 +1154,9 @@ export default function Home() {
               <button
                 type="button"
                 onClick={handleRegenerate}
-                className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                className="btn btn-secondary btn-sm"
               >
-                再创作一批
+                <RefreshIcon /> 再创作一批
               </button>
             </div>
           </div>
@@ -1134,30 +1167,33 @@ export default function Home() {
                 : undefined;
               const videoReq = task?.phase === "error" ? task.req : undefined;
               return (
-              <figure key={`${img.localUrl}-${i}`} className="flex flex-col gap-2">
-                <img
-                  src={img.localUrl}
-                  alt={`生成图片 ${i + 1}`}
+              <figure key={`${img.localUrl}-${i}`} className="generation-card fade-up">
+                <button
+                  type="button"
                   onClick={() =>
                     setLightbox({ images, index: i, historyId: lastHistoryId })
                   }
-                  className="w-full cursor-zoom-in rounded-lg border border-zinc-200 dark:border-zinc-800"
-                />
+                  aria-label={`放大预览第 ${i + 1} 张图片`}
+                  className="media-frame media-zoom block w-full cursor-zoom-in"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={img.localUrl} alt={`生成图片 ${i + 1}`} className="w-full" />
+                </button>
                 <figcaption className="flex flex-col gap-2 text-sm">
-                  <div className="flex gap-4">
+                  <div className="card-actions text-xs">
                     <a
                       href={img.localUrl}
                       download={img.localUrl.split("/").pop()}
-                      className="text-zinc-600 underline hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                      className="icon-link"
                     >
-                      下载
+                      <DownloadIcon /> 下载
                     </a>
                     <button
                       type="button"
                       onClick={() => handleUseAsReference(img.localUrl)}
-                      className="text-zinc-600 underline hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                      className="icon-link"
                     >
-                      作为参考图
+                      <ImageIcon /> 作为参考图
                     </button>
                     <button
                       type="button"
@@ -1179,19 +1215,19 @@ export default function Home() {
                           prompt: lastRequest?.prompt ?? prompt,
                         });
                       }}
-                      className="text-zinc-600 underline hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100"
+                      className="icon-link disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      生成视频
+                      <VideoIcon /> 生成视频
                     </button>
                   </div>
                   {task?.phase === "submitting" && (
-                    <span className="text-zinc-500">提交中…</span>
+                    <span className="badge badge-neutral w-fit">提交中…</span>
                   )}
                   {task?.phase === "generating" && (
-                    <span className="text-zinc-500">视频生成中，约需几分钟…</span>
+                    <span className="badge badge-warning w-fit">视频生成中，约需几分钟…</span>
                   )}
                   {task?.phase === "error" && (
-                    <span className="flex items-center gap-2 text-red-600 dark:text-red-400">
+                    <span className="flex flex-wrap items-center gap-2 text-xs text-danger">
                       {task.error}
                       {videoReq && (
                         <button
@@ -1204,7 +1240,7 @@ export default function Home() {
                               img.localUrl,
                             )
                           }
-                          className="underline hover:text-red-800 dark:hover:text-red-200"
+                          className="icon-link !text-danger underline"
                         >
                           重试
                         </button>
@@ -1212,19 +1248,22 @@ export default function Home() {
                     </span>
                   )}
                   {task?.phase === "done" && task.videoUrl && (
-                    <div className="flex flex-col gap-1">
-                      <video
-                        src={task.videoUrl}
-                        controls
-                        className="w-full rounded-lg border border-zinc-200 dark:border-zinc-800"
-                      />
-                      <div className="flex gap-4">
+                    <div className="flex flex-col gap-2">
+                      <div className="media-frame aspect-video">
+                        <video
+                          src={task.videoUrl}
+                          controls
+                          playsInline
+                          className="h-full w-full"
+                        />
+                      </div>
+                      <div className="card-actions text-xs">
                         <a
                           href={task.videoUrl}
                           download={task.videoUrl.split("/").pop()}
-                          className="text-zinc-600 underline hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                          className="icon-link"
                         >
-                          下载视频
+                          <DownloadIcon /> 下载视频
                         </a>
                         <button
                           type="button"
@@ -1233,8 +1272,9 @@ export default function Home() {
                             lastHistoryId &&
                             void handleContinueVideo(lastHistoryId, task.videoUrl!)
                           }
-                          className="text-zinc-600 underline hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100"
+                          className="icon-link disabled:cursor-not-allowed disabled:opacity-50"
                         >
+                          <RefreshIcon />
                           {extractingVideo === task.videoUrl
                             ? "提取尾帧…"
                             : "继续生成"}
@@ -1252,50 +1292,47 @@ export default function Home() {
 
       {history.length > 0 && (
         <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
-            历史生成
-          </h2>
+          <div className="panel-header !mb-0">
+            <div className="flex flex-col gap-1">
+              <h2 className="section-title">历史生成</h2>
+              <p className="section-subtitle">收藏常用批次，或载入参数继续创作。</p>
+            </div>
+            <span className="badge badge-neutral">{history.length} 批</span>
+          </div>
           {displayHistory.slice(0, historyVisible).map((entry) => (
-            <div
-              key={entry.id}
-              className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
-            >
+            <div key={entry.id} className="panel panel-solid panel-pad flex flex-col gap-3">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                <div className="flex min-w-0 flex-1 basis-full flex-col gap-0.5 sm:basis-auto">
-                  <span className="truncate text-sm text-zinc-800 dark:text-zinc-200">
-                    {entry.prompt}
-                  </span>
-                  <span className="text-xs text-zinc-500">
-                    {new Date(entry.createdAt).toLocaleString()} ·{" "}
-                    {entry.aspectRatio} · {entry.images.length} 张
+                <div className="flex min-w-0 flex-1 basis-full flex-col gap-1 sm:basis-auto">
+                  <span className="line-clamp-2 text-sm text-soft">{entry.prompt}</span>
+                  <span className="text-xs text-faint">
+                    {new Date(entry.createdAt).toLocaleString()} · {entry.aspectRatio} ·{" "}
+                    {entry.images.length} 张
                   </span>
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex flex-wrap shrink-0 gap-2">
                   <button
                     type="button"
                     onClick={() => void handleTogglePin(entry)}
                     title={entry.pinned ? "取消收藏" : "收藏置顶"}
-                    className={
-                      entry.pinned
-                        ? "rounded-md border border-amber-400 bg-amber-50 px-3 py-1 text-xs text-amber-700 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300 dark:hover:bg-amber-900"
-                        : "rounded-md border border-zinc-300 px-3 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                    }
+                    className={`btn btn-sm ${entry.pinned ? "btn-primary" : "btn-secondary"}`}
                   >
-                    {entry.pinned ? "★ 已收藏" : "☆ 收藏"}
+                    <StarIcon style={{ fontSize: "0.8rem" }} />
+                    {entry.pinned ? "已收藏" : "收藏"}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleLoadEntry(entry)}
-                    className="rounded-md border border-zinc-300 px-3 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                    className="btn btn-secondary btn-sm"
                   >
                     载入参数
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleDeleteEntry(entry)}
-                    className="rounded-md border border-zinc-300 px-3 py-1 text-xs text-zinc-600 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-red-900 dark:hover:bg-red-950 dark:hover:text-red-300"
+                    className="btn btn-danger btn-sm"
+                    aria-label="删除这批记录"
                   >
-                    删除
+                    <TrashIcon style={{ fontSize: "0.8rem" }} />
                   </button>
                 </div>
               </div>
@@ -1318,13 +1355,10 @@ export default function Home() {
                           })
                         }
                         title="点击放大"
-                        className="group relative"
+                        className="media-frame media-zoom h-20 w-20"
                       >
-                        <img
-                          src={img.localUrl}
-                          alt={`历史图片 ${i + 1}`}
-                          className="h-20 w-20 cursor-zoom-in rounded-md border border-zinc-200 object-cover transition-opacity group-hover:opacity-80 dark:border-zinc-800"
-                        />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={img.localUrl} alt={`历史图片 ${i + 1}`} />
                       </button>
                       <button
                         type="button"
@@ -1339,27 +1373,29 @@ export default function Home() {
                             prompt: entry.prompt,
                           });
                         }}
-                        className="text-xs text-zinc-600 underline hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100"
+                        className="icon-link justify-center text-[0.7rem] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         生成视频
                       </button>
                     </div>
                     {img.videoUrl && (
                       <div className="flex flex-col gap-1">
-                        <video
-                          src={img.videoUrl}
-                          controls
-                          preload="none"
-                          title="生成的视频"
-                          className="h-20 w-20 rounded-md border border-zinc-200 object-cover dark:border-zinc-800"
-                        />
+                        <div className="media-frame h-20 w-20">
+                          <video
+                            src={img.videoUrl}
+                            controls
+                            preload="none"
+                            title="生成的视频"
+                            className="h-full w-full"
+                          />
+                        </div>
                         <button
                           type="button"
                           disabled={Boolean(extractingVideo)}
                           onClick={() =>
                             void handleContinueVideo(entry.id, img.videoUrl!)
                           }
-                          className="text-xs text-zinc-600 underline hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100"
+                          className="icon-link justify-center text-[0.7rem] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {extractingVideo === img.videoUrl
                             ? "提取尾帧…"
@@ -1368,20 +1404,22 @@ export default function Home() {
                       </div>
                     )}
                     {!img.videoUrl && (busy || img.pendingVideo) && (
-                      <span className="flex h-20 w-20 animate-pulse items-center justify-center rounded-md border border-zinc-200 bg-zinc-100 p-1 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
-                        {task?.phase === "submitting" ? "提交中…" : "视频生成中…"}
+                      <span className="media-frame skeleton flex h-20 w-20 items-center justify-center p-1 text-center text-[0.7rem] text-muted">
+                        <span className="relative z-10">
+                          {task?.phase === "submitting" ? "提交中…" : "视频生成中…"}
+                        </span>
                       </span>
                     )}
                     {task?.phase === "error" && (
-                      <div className="flex h-20 flex-col justify-center gap-1 text-xs text-red-600 dark:text-red-400">
-                        <span className="max-w-32">{task.error}</span>
+                      <div className="flex h-20 w-32 flex-col justify-center gap-1 text-xs text-danger">
+                        <span className="line-clamp-2">{task.error}</span>
                         {videoReq && (
                           <button
                             type="button"
                             onClick={() =>
                               submitVideoTask(entry.id, i, videoReq, img.localUrl)
                             }
-                            className="self-start underline hover:text-red-800 dark:hover:text-red-200"
+                            className="icon-link !text-danger self-start underline"
                           >
                             重试
                           </button>
@@ -1398,7 +1436,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setHistoryVisible((v) => v + HISTORY_PAGE_SIZE)}
-              className="self-center rounded-full border border-zinc-300 px-4 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="btn btn-secondary self-center"
             >
               加载更多（还有 {displayHistory.length - historyVisible} 批）
             </button>
@@ -1407,8 +1445,11 @@ export default function Home() {
       )}
 
       {usage && (
-        <footer className="text-center text-xs text-zinc-500">
-          今日：图片 {usage.images} · 视频 {usage.videos} · 增强 {usage.polishes}
+        <footer className="panel panel-pad flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted">
+          <span className="font-medium text-soft">今日用量</span>
+          <span>图片 {usage.images} / {MAX_IMAGES_PER_DAY}</span>
+          <span>视频 {usage.videos} / {MAX_VIDEOS_PER_DAY}</span>
+          <span>增强 {usage.polishes}</span>
         </footer>
       )}
 

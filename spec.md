@@ -107,3 +107,12 @@
    - 新增 LICENSE 文件（MIT 许可证全文，Copyright (c) 2026 worldluoji）；package.json 增 `license: "MIT"` 字段
    - README 新增「开源声明」节，说明许可证、授予权利与「按原样提供」免责条款，并链接 LICENSE；保留 `private: true`（仅阻止 npm 发布，不影响 GitHub 开源）
    - 纯法律/文档改动，无逻辑单元，不新增单测（同第 9 条口径）；宪法第四条要求同步 README / spec）
+- 20. 全面 UI 升级（重点宠物 AI 分身）✅（已完成：
+   - 全局设计系统：`app/globals.css` 以 CSS 变量定义浅/深双主题令牌（暖白墨色 / 深炭紫微光，跟随系统），`@theme inline` 映射到 Tailwind 色彩；统一 `.panel` / `.btn` / `.field` / `.chip` / `.tabs` / `.badge` / `.media-frame` / `.modal` 等组件类与 shimmer / fade-up / float 动效，遵循 `prefers-reduced-motion`
+   - 站点框架：`components/site-header.tsx`（`usePathname` 高亮当前页）+ `Suspense` 包裹、metadata 标题模板、页脚 MIT 署名、`app/not-found.tsx` 统一 404
+   - `/pets`：拖拽上传（含 `onDragLeave` 边界判断）、逐张移除、清晰度条与徽章、三步引导、拍摄贴士、宠物卡片升级
+   - `/pets/[id]`：总览 / 职业卡 / 表情包 / 动作小剧场四标签页，进度统计、快捷入口、图片灯箱、生成中骨架微光、复制分享链接；保留既有预生成与轮询逻辑不变
+   - `/share/[id]`：分享式 hero + 统计 + 卡片/视频网格 + CTA；`meme-card` 增加下载中状态
+   - `/` 创作台与 `VideoDialog` / `Lightbox` 同步换用新设计系统，交互与业务逻辑不变
+   - 额度常量抽到 `lib/usage-limits.ts`（客户端安全导入），`lib/usage.ts` 保持向后兼容重导出；修复浏览器端误引入 `node:fs/promises` 导致 Turbopack 构建失败
+   - 无新增 npm 依赖；纯 UI/文档改动，既有业务逻辑未变，不新增单测（同第 9 条口径）；lint / 323 例 test / build 全绿，README 同步）

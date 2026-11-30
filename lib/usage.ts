@@ -12,10 +12,17 @@ export interface UsageDay {
   polishes: number;
 }
 
-export const MAX_IMAGES_PER_DAY = 200;
-export const MAX_VIDEOS_PER_DAY = 30;
-// 同时打到上游的生成请求数上限，防误触连点（非鉴权，仅防滥用）
-export const MAX_CONCURRENT_GENERATIONS = 2;
+import {
+  MAX_CONCURRENT_GENERATIONS,
+  MAX_IMAGES_PER_DAY,
+  MAX_VIDEOS_PER_DAY,
+} from "./usage-limits";
+
+export {
+  MAX_CONCURRENT_GENERATIONS,
+  MAX_IMAGES_PER_DAY,
+  MAX_VIDEOS_PER_DAY,
+};
 
 export function getToday(now: Date = new Date()): string {
   const pad = (v: number) => String(v).padStart(2, "0");

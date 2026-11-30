@@ -17,6 +17,14 @@ import {
   storageSet,
   VIDEO_PREFS_KEY,
 } from "@/lib/prefs";
+import {
+  CloseIcon,
+  FilmIcon,
+  ImageIcon,
+  SpinnerIcon,
+  UploadIcon,
+  VideoIcon,
+} from "@/components/icons";
 
 export interface VideoSubmitRequest {
   prompt: string;
@@ -101,60 +109,69 @@ export function VideoDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="modal-backdrop"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="生成视频"
     >
-      <div
-        className="flex max-h-[90dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
-            生成视频
-          </h2>
+      <div className="modal flex flex-col gap-5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <span className="eyebrow">Video Generation</span>
+            <h2 className="text-lg font-semibold tracking-tight">生成视频</h2>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+            className="btn-icon"
             aria-label="关闭"
           >
-            ✕
+            <CloseIcon />
           </button>
         </div>
 
         {continuationFrame && (
-          <div className="flex items-center gap-3 rounded-lg border border-zinc-200 p-2 dark:border-zinc-700">
-            <img
-              src={continuationFrame}
-              alt="上一段视频的最后一帧"
-              className="h-16 w-16 rounded-md object-cover"
-            />
-            <span className="text-sm text-zinc-600 dark:text-zinc-400">
+          <div className="flex items-center gap-3 rounded-xl border border-line bg-accent-soft p-2">
+            <div className="media-frame h-16 w-16 shrink-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={continuationFrame} alt="上一段视频的最后一帧" />
+            </div>
+            <span className="text-sm text-soft">
               新视频将从上一段的最后一帧继续生成
             </span>
           </div>
         )}
 
-        <textarea
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          maxLength={VIDEO_PROMPT_MAX_LENGTH}
-          rows={4}
-          placeholder={
-            continuationFrame
-              ? "描述画面如何继续运动，例如：镜头继续推近，角色转过身离开"
-              : "描述画面如何运动，例如：镜头缓缓推近，猫眨了眨眼，雨丝飘落"
-          }
-          className="rounded-lg border border-zinc-300 bg-white p-3 text-sm text-black outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
-        />
+        <div className="flex flex-col">
+          <label htmlFor="video-prompt" className="field-label">
+            画面描述
+          </label>
+          <textarea
+            id="video-prompt"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            maxLength={VIDEO_PROMPT_MAX_LENGTH}
+            rows={4}
+            placeholder={
+              continuationFrame
+                ? "描述画面如何继续运动，例如：镜头继续推近，角色转过身离开"
+                : "描述画面如何运动，例如：镜头缓缓推近，猫眨了眨眼，雨丝飘落"
+            }
+            className="field"
+          />
+          <span className="char-count mt-1 text-right">
+            {prompt.length} / {VIDEO_PROMPT_MAX_LENGTH}
+          </span>
+        </div>
 
-        <div className="flex flex-wrap gap-4">
-          <label className="flex flex-col gap-1 text-sm text-zinc-700 dark:text-zinc-300">
+        <div className="field-row">
+          <label className="flex flex-col gap-2 text-sm text-soft">
             时长
             <select
               value={duration}
               onChange={(e) => handleDurationChange(Number(e.target.value) as VideoDuration)}
-              className="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+              className="field"
             >
               {VIDEO_DURATIONS.map((d) => (
                 <option key={d} value={d}>
@@ -164,12 +181,12 @@ export function VideoDialog({
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-sm text-zinc-700 dark:text-zinc-300">
+          <label className="flex flex-col gap-2 text-sm text-soft">
             分辨率
             <select
               value={resolution}
               onChange={(e) => setResolution(e.target.value as VideoResolution)}
-              className="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+              className="field"
             >
               {VIDEO_RESOLUTIONS.map((r) => (
                 <option
@@ -184,26 +201,25 @@ export function VideoDialog({
           </label>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span className="text-sm text-zinc-700 dark:text-zinc-300">
-            尾帧（可选，视频将从首帧渐变到尾帧）
+        <div className="flex flex-col gap-3">
+          <span className="field-label !mb-0 flex items-center gap-2">
+            <ImageIcon /> 尾帧（可选，视频将从首帧渐变到尾帧）
           </span>
           <div className="flex flex-wrap items-center gap-2">
             {lastFrameImage ? (
               <div className="relative">
                 {/* 同批图为本地路径，上传图为 Data URL，统一用 img 预览 */}
-                <img
-                  src={lastFrameImage}
-                  alt="已选尾帧"
-                  className="h-16 w-16 rounded-md border border-zinc-400 object-cover dark:border-zinc-500"
-                />
+                <div className="media-frame h-16 w-16">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={lastFrameImage} alt="已选尾帧" />
+                </div>
                 <button
                   type="button"
                   onClick={() => setLastFrameImage("")}
                   aria-label="清除尾帧"
-                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-800 text-xs text-white hover:bg-zinc-600"
+                  className="thumb-remove"
                 >
-                  ✕
+                  <CloseIcon style={{ fontSize: "0.85rem" }} />
                 </button>
               </div>
             ) : (
@@ -213,13 +229,15 @@ export function VideoDialog({
                     key={src}
                     type="button"
                     onClick={() => setLastFrameImage(src)}
-                    className="rounded-md border border-zinc-200 transition-opacity hover:opacity-80 dark:border-zinc-700"
+                    className="media-frame media-zoom h-16 w-16"
                     aria-label="选用该图作尾帧"
                   >
-                    <img src={src} alt="" className="h-16 w-16 rounded-md object-cover" />
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={src} alt="" />
                   </button>
                 ))}
-                <label className="flex h-16 w-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-zinc-300 text-xs text-zinc-500 hover:border-zinc-500 dark:border-zinc-600 dark:text-zinc-400">
+                <label className="flex h-16 w-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line text-xs text-muted transition-colors hover:border-accent hover:text-accent">
+                  <UploadIcon />
                   上传
                   <input
                     type="file"
@@ -232,27 +250,26 @@ export function VideoDialog({
             )}
           </div>
           {lastFrameError && (
-            <p className="text-xs text-red-600 dark:text-red-400">{lastFrameError}</p>
+            <p className="text-xs text-danger" role="alert">{lastFrameError}</p>
           )}
         </div>
 
-        <p className="text-xs text-zinc-500">
+        <p className="field-hint flex items-center gap-2">
+          <FilmIcon />
           {allowedResolutions.length < VIDEO_RESOLUTIONS.length
             ? `${duration} 秒视频仅支持 ${allowedResolutions.join(" / ")}`
             : `时长 ${VIDEO_DURATIONS.join(" / ")} 秒；生成约需几分钟`}
         </p>
 
         {error && (
-          <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-            {error}
-          </p>
+          <p className="toast toast-error text-sm" role="alert">{error}</p>
         )}
 
-        <div className="flex justify-end gap-3">
+        <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            className="btn btn-secondary"
           >
             取消
           </button>
@@ -260,8 +277,9 @@ export function VideoDialog({
             type="button"
             disabled={submitting}
             onClick={() => onSubmit({ prompt, duration, resolution, lastFrameImage })}
-            className="rounded-full bg-black px-5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-black dark:hover:bg-zinc-300"
+            className="btn btn-primary"
           >
+            {submitting ? <SpinnerIcon className="spin-slow" /> : <VideoIcon />}
             {submitting ? "提交中…" : "开始生成"}
           </button>
         </div>
