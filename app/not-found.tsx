@@ -10,7 +10,7 @@ export default function NotFound() {
         </span>
         <h1 className="text-xl font-semibold tracking-tight">这里什么都没有</h1>
         <p className="text-sm leading-relaxed text-muted">
-          链接可能已失效，或这只分身还没准备好。回到创作台重新开始吧。
+          链接可能已失效，或这只分身还没准备好。回到首页重新开始吧。
         </p>
         <Link href="/" className="btn btn-primary">
           <ArrowLeftIcon /> 返回首页

@@ -16,11 +16,11 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Visual Gen · MiniMax AI 创作台",
+    default: "Visual Gen · AI 创作与宠物分身",
     template: "%s · Visual Gen",
   },
   description:
-    "基于 MiniMax 的图片与视频生成工具：文生图、图生图、图生视频、视频续生，并支持宠物 AI 分身。",
+    "基于 MiniMax 的 AI 创作工具：通用文生图、图生图、图生视频、视频续生，以及宠物 AI 分身。",
 };
 
 export const viewport: Viewport = {

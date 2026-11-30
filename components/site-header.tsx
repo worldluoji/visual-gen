@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { PawIcon, SparkIcon } from "./icons";
 
 const NAV = [
-  { href: "/", label: "创作台", icon: SparkIcon },
+  { href: "/studio", label: "创作台", icon: SparkIcon },
   { href: "/pets", label: "宠物分身", icon: PawIcon },
 ];
 
@@ -13,8 +13,8 @@ export function SiteHeader() {
   const pathname = usePathname();
 
   function isActive(href: string) {
-    if (href === "/") {
-      return pathname === "/";
+    if (href === "/studio") {
+      return pathname.startsWith("/studio");
     }
     return pathname.startsWith(href) || pathname.startsWith("/share");
   }

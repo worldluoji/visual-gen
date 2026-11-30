@@ -131,3 +131,8 @@
     - 中：`GET /api/pets/[id]/actions` 轮询此前不幂等、也无超时——并发轮询会重复下载落盘并重复 `recordUsage("videos", 1)`，上游卡在 Processing 时该动作因 `hasPendingAction` 拒绝而永久无法重试 → `lib/pets.ts` 新增纯函数 `isPetActionFinalized` / `isPetActionTaskTimedOut`（表格驱动 10 例），GET 改为：超时（>15 分钟）清除任务并提示重试、同 taskId 用 `finalizing` Set 去重并发轮询、Success 落盘前重读状态命中「已有成片且无待处理任务」直接返回缓存
     - 中低：视频续生此前先 `createVideoTask`（已计费）再落盘首帧，落盘失败时任务无历史记录可恢复 → 颠倒为先落盘首帧、失败直接返回 500 不调用上游；建任务失败残留的孤儿首帧文件属低频磁盘异常边界（同历史截断的孤儿文件口径）；原第 10 条「建任务后写盘失败仅告警」的描述同步更正
     - 测试先行：新增 11 例失败用例（并发 1 + 幂等/超时纯函数 10）→ 修复后 360 例全绿；lint / tsc / build 通过；README 同步）
+- 23. 门户首页：通用创作与宠物分身平行 ✅（已完成：
+    - 首页 `/` 由生图创作台改造为双入口门户：首屏两张同构卡片「通用 AI 创作」/「AI 宠物分身」分别指向 `/studio` 与 `/pets`；两条路径共用每日额度与本地偏好，作品记录与宠物数据各自独立
+    - 原 `app/page.tsx` 整体迁移为 `app/studio/page.tsx`（仅组件名改为 StudioPage，业务逻辑不变），新增 Server Component 版 `app/page.tsx`（导出独立 metadata，零新依赖）
+    - 导航 `site-header` 的「创作台」改指 `/studio`、品牌 logo 仍回 `/`；`layout` 默认标题改中性；404 文案同步；localStorage 三键不变，已有参数与草稿不丢
+    - 纯路由结构调整，无逻辑单元变更，不新增单测（同第 9/20 条口径）；lint / tsc / test / build 全绿，README 同步）
