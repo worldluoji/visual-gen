@@ -116,3 +116,13 @@
    - `/` 创作台与 `VideoDialog` / `Lightbox` 同步换用新设计系统，交互与业务逻辑不变
    - 额度常量抽到 `lib/usage-limits.ts`（客户端安全导入），`lib/usage.ts` 保持向后兼容重导出；修复浏览器端误引入 `node:fs/promises` 导致 Turbopack 构建失败
    - 无新增 npm 依赖；纯 UI/文档改动，既有业务逻辑未变，不新增单测（同第 9 条口径）；lint / 323 例 test / build 全绿，README 同步）
+- 21. 全面代码检视与修复 ✅（已完成：
+   - 高：`lib/pet-quota.ts` 并发计数只减不加，429 保护完全失效 → 补 `inflight++`，新增 `lib/pet-quota.test.ts` 表格驱动（连续获取 / 释放后复用 / 槽位耗尽）
+   - 中高：`GET /api/video` 成功结果不幂等（重复轮询重复下载落盘、重复记视频额度、可覆盖他人图片）→ `lib/storage.ts` 新增纯函数 `hasFinalizedVideo`（表格用例 4 例）；已有成片且无待处理任务直接返回缓存；`finalizing` Set 去重并发轮询；缺 `imageIndex` 不再被 `Number(null)=0` 误判为图片 0
+   - 中：重生成视频（已有旧 `videoUrl` + 新 `pendingVideo`）刷新后无法恢复轮询 → 抽出 `lib/video-tasks.ts` 的 `deriveActiveVideoTasks` 纯函数并表格驱动（5 例 + 键/字段断言），页面改用之，历史区显示「重新生成中」徽标；`VideoSubmitRequest` 移至 `lib/video-types.ts` 供客户端与 lib 共享
+   - 低：`style` 非字符串触发未捕获 TypeError → `validateParams` 增加类型校验 + 3 例表格用例；`readHistory` / `readPets` 对可解析但非数组的 JSON 不再返回错误形状 + 各 4 例表格用例
+   - 低：7 个 POST/PATCH 路由对 `null` / 标量 / 数组 JSON 体会 500 → `lib/http.ts` 的 `isJsonObject` 统一返回 400（表格用例 7 例）
+   - 低：额度检查先 `await readToday()` 后占槽导致并发超限 → generate / video 路由改为先占槽再 await，失败分支回退计数
+   - UI：`app/page.tsx` 参考图移除后可重复选同一文件；`app/pets/[id]/page.tsx` 刷新成功清除陈旧错误提示
+   - 未改：历史 / 用量 / 宠物 JSON 的无锁读改写仍属已知边界（个人工具可接受，避免过度工程）
+   - 测试先行：新增 26 例失败用例 → 修复后 349 例全绿；lint / build 通过；README 同步）

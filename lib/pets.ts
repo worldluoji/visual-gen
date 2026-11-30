@@ -83,7 +83,11 @@ export async function readPets(petsFile: string = PETS_FILE): Promise<Pet[]> {
     throw new Error(`读取宠物数据失败: ${detail}`);
   }
   try {
-    return JSON.parse(raw) as Pet[];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      throw new Error("not an array");
+    }
+    return parsed as Pet[];
   } catch {
     throw new Error("宠物数据文件已损坏，请删除 data/pets.json 后重试");
   }

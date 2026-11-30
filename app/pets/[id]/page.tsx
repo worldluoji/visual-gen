@@ -73,6 +73,7 @@ export default function PetDetailPage({
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error("加载失败"))))
       .then((data: { pets: Pet[] }) => {
         setPet(data.pets.find((p) => p.id === id) ?? null);
+        setError("");
       })
       .catch(() => setError("加载宠物数据失败"));
   }, [id]);

@@ -26,13 +26,9 @@ import {
   VideoIcon,
 } from "@/components/icons";
 
-export interface VideoSubmitRequest {
-  prompt: string;
-  duration: VideoDuration;
-  resolution: VideoResolution;
-  /** 空字符串表示不提供尾帧；本地上传为 Data URL，同批图为 /generated/ 路径 */
-  lastFrameImage: string;
-}
+import type { VideoSubmitRequest } from "@/lib/video-types";
+
+export type { VideoSubmitRequest } from "@/lib/video-types";
 
 interface VideoDialogProps {
   initialPrompt: string;

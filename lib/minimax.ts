@@ -197,6 +197,9 @@ export function validateParams(params: GenerationParams): string | null {
   if (params.prompt.length > IMAGE_PROMPT_MAX_LENGTH) {
     return `prompt 最长 ${IMAGE_PROMPT_MAX_LENGTH} 字符，当前 ${params.prompt.length}`;
   }
+  if (params.style !== undefined && params.style !== null && typeof params.style !== "string") {
+    return "风格描述必须是字符串";
+  }
   const trimmedStyle = params.style?.trim();
   if (trimmedStyle && trimmedStyle.length > STYLE_MAX_LENGTH) {
     return `风格描述不能超过 ${STYLE_MAX_LENGTH} 字符，当前 ${trimmedStyle.length}`;

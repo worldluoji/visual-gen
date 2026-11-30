@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isJsonObject } from "@/lib/http";
 import {
   DEFAULT_VIDEO_DURATION,
   DEFAULT_VIDEO_RESOLUTION,
@@ -47,6 +48,9 @@ export async function POST(
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "请求体必须是合法 JSON" }, { status: 400 });
+  }
+  if (!isJsonObject(body)) {
+    return NextResponse.json({ error: "请求体必须是 JSON 对象" }, { status: 400 });
   }
   const actionId = String((body as { actionId?: unknown }).actionId ?? "");
   const action = findAction(actionId);

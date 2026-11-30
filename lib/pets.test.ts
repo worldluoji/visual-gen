@@ -150,6 +150,13 @@ describe("读写与更新", () => {
     await expect(readPets(dir)).rejects.toThrow("读取宠物数据失败");
   });
 
+  it("合法 JSON 但不是数组时视为损坏", async () => {
+    for (const shape of ["{}", "null", "123", '"text"']) {
+      await writeFile(petsFile, shape, "utf-8");
+      await expect(readPets(petsFile)).rejects.toThrow("损坏");
+    }
+  });
+
   it("upsertPet 先新增后更新，不重复条目", async () => {
     await upsertPet(samplePet(), petsFile);
     const updated: Pet = { ...samplePet(), name: "小财" };

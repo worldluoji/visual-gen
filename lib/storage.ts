@@ -229,10 +229,19 @@ export async function readHistory(historyFile: string = HISTORY_FILE): Promise<H
     return [];
   }
   try {
-    return JSON.parse(raw) as HistoryEntry[];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      throw new Error("not an array");
+    }
+    return parsed as HistoryEntry[];
   } catch {
     throw new Error("历史记录文件已损坏，请删除 data/history.json 后重试");
   }
+}
+
+/** 图片是否已有最终视频且没有待处理任务；用于轮询结果的幂等判断 */
+export function hasFinalizedVideo(image: GeneratedImage): boolean {
+  return Boolean(image.videoUrl) && !image.pendingVideo;
 }
 
 function collectEntryFileNames(entry: HistoryEntry): string[] {

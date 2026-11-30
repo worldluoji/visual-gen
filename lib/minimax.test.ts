@@ -425,6 +425,24 @@ describe("validateParams", () => {
     },
     { name: "自定义风格哨兵作为普通文本通过", params: makeParams({ style: CUSTOM_STYLE }), wantNull: true },
     {
+      name: "style 为数字被拒（不再抛 TypeError）",
+      params: makeParams({ style: 123 as unknown as string }),
+      wantNull: false,
+      wantIncludes: "风格",
+    },
+    {
+      name: "style 为数组被拒",
+      params: makeParams({ style: ["电影"] as unknown as string }),
+      wantNull: false,
+      wantIncludes: "风格",
+    },
+    {
+      name: "style 为对象被拒",
+      params: makeParams({ style: { name: "电影" } as unknown as string }),
+      wantNull: false,
+      wantIncludes: "风格",
+    },
+    {
       name: "合法 https 参考图通过",
       params: makeParams({ images: ["https://example.com/cat.jpg"] }),
       wantNull: true,

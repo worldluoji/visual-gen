@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isJsonObject } from "@/lib/http";
 import { REFERENCE_MAX_BYTES } from "@/lib/minimax";
 import {
   GENERATED_DIR,
@@ -37,6 +38,9 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "请求体必须是合法 JSON" }, { status: 400 });
+  }
+  if (!isJsonObject(body)) {
+    return NextResponse.json({ error: "请求体必须是 JSON 对象" }, { status: 400 });
   }
   const raw = body as CreatePetBody;
   const name = typeof raw.name === "string" ? raw.name.trim() : "";

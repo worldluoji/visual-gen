@@ -11,6 +11,7 @@ import {
   attachVideoToHistory,
   clearVideoTaskFromHistory,
   deleteHistoryEntry,
+  hasFinalizedVideo,
   isLocalGeneratedPath,
   localReferenceToDataUrl,
   makeContinuationEntry,
@@ -210,6 +211,14 @@ describe("readHistory / appendHistory", () => {
   it("损坏的 history 文件读取时抛出显式错误", async () => {
     await writeFile(file, "{ not json");
     await expect(readHistory(file)).rejects.toThrow(/历史/);
+  });
+
+  it("合法 JSON 但不是数组时同样视为损坏", async () => {
+    const badShapes = ["{}", "null", "123", '"text"'];
+    for (const shape of badShapes) {
+      await writeFile(file, shape, "utf-8");
+      await expect(readHistory(file)).rejects.toThrow(/历史/);
+    }
   });
 
   it("HISTORY_MAX_ENTRIES 为正整数常量", () => {
@@ -1040,4 +1049,38 @@ describe("appendHistory 置顶截断", () => {
     expect(await fileExists(join(genDir, "599-1.png"))).toBe(false);
     expect(await fileExists(join(genDir, "600-1.png"))).toBe(true);
   });
+});
+
+describe("hasFinalizedVideo", () => {
+  const image = {
+    localUrl: "/generated/1-1.png",
+    remoteUrl: "https://example.com/1.png",
+  };
+  const cases: {
+    name: string;
+    videoUrl?: string;
+    pendingVideo?: { taskId: string; startedAt: number };
+    want: boolean;
+  }[] = [
+    { name: "无视频无任务：未完成", want: false },
+    { name: "只有旧视频无任务：已完成", videoUrl: "/generated/1-1.mp4", want: true },
+    {
+      name: "有任务：即使带旧视频也视为未完成（重生成）",
+      videoUrl: "/generated/1-1.mp4",
+      pendingVideo: { taskId: "t1", startedAt: 1 },
+      want: false,
+    },
+    {
+      name: "仅有进行中任务：未完成",
+      pendingVideo: { taskId: "t2", startedAt: 2 },
+      want: false,
+    },
+  ];
+  for (const c of cases) {
+    it(c.name, () => {
+      expect(
+        hasFinalizedVideo({ ...image, ...(c.videoUrl ? { videoUrl: c.videoUrl } : {}), ...(c.pendingVideo ? { pendingVideo: c.pendingVideo } : {}) }),
+      ).toBe(c.want);
+    });
+  }
 });

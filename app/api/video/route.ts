@@ -16,6 +16,7 @@ import {
   attachVideoTaskToHistory,
   attachVideoToHistory,
   clearVideoTaskFromHistory,
+  hasFinalizedVideo,
   isLocalGeneratedPath,
   localReferenceToDataUrl,
   makeContinuationEntry,
@@ -34,8 +35,12 @@ import {
   recordUsage,
 } from "@/lib/usage";
 
+import { isJsonObject } from "@/lib/http";
+
 // 模块级并发计数（仅创建任务这一步）：防误触连点而非刻意限流
 let inflight = 0;
+// 同一 taskId 的成功轮询只落盘/计数一次（并发轮询去重）
+const finalizing = new Set<string>();
 
 interface VideoRequestBody {
   imageFile?: string;
@@ -82,17 +87,25 @@ async function acquireQuota(): Promise<
       ),
     };
   }
-  const usage = await readToday();
-  if (overQuota(usage.videos, 1, MAX_VIDEOS_PER_DAY)) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: `今日视频额度已用完（${MAX_VIDEOS_PER_DAY} 个），明天再来吧` },
-        { status: 429 },
-      ),
-    };
+  // 先占住槽位再 await，避免并发请求同时通过检查后一起超限
+  inflight++;
+  try {
+    const usage = await readToday();
+    if (overQuota(usage.videos, 1, MAX_VIDEOS_PER_DAY)) {
+      inflight--;
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: `今日视频额度已用完（${MAX_VIDEOS_PER_DAY} 个），明天再来吧` },
+          { status: 429 },
+        ),
+      };
+    }
+    return { ok: true, apiKey };
+  } catch (err) {
+    inflight--;
+    throw err;
   }
-  return { ok: true, apiKey };
 }
 
 export async function POST(request: Request) {
@@ -103,6 +116,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "请求体必须是合法 JSON" }, { status: 400 });
   }
 
+  if (!isJsonObject(body)) {
+    return NextResponse.json({ error: "请求体必须是 JSON 对象" }, { status: 400 });
+  }
   const raw = body as Partial<VideoRequestBody>;
   const prompt = typeof raw.prompt === "string" ? raw.prompt : "";
   let params: VideoTaskParams;
@@ -203,7 +219,6 @@ export async function POST(request: Request) {
   }
   const { apiKey } = quota;
 
-  inflight++;
   try {
     const taskId = await createVideoTask(params, apiKey);
     if (raw.continuation) {
@@ -261,7 +276,12 @@ export async function GET(request: Request) {
       { status: 400 },
     );
   }
-  if (!Number.isInteger(imageIndex) || imageIndex < 0) {
+  // Number(null) === 0，必须显式检查参数存在，否则会误挂到图片 0
+  if (
+    imageIndexRaw === null ||
+    !Number.isInteger(imageIndex) ||
+    imageIndex < 0
+  ) {
     return NextResponse.json(
       { error: "imageIndex 必须是非负整数" },
       { status: 400 },
@@ -274,6 +294,23 @@ export async function GET(request: Request) {
       { error: "服务端未配置 MINIMAX_API_KEY，请在 .env.local 中填写" },
       { status: 500 },
     );
+  }
+
+  // 幂等：已挂载最终视频且没有待处理任务时直接返回缓存结果，避免重复下载与计数
+  try {
+    const history = await readHistory();
+    const image = history.find((e) => e.id === historyId)?.images?.[imageIndex];
+    if (image && hasFinalizedVideo(image)) {
+      return NextResponse.json({ status: "Success", videoUrl: image.videoUrl });
+    }
+  } catch (err) {
+    // 历史读取失败不阻断轮询，交给后面的挂载逻辑报错
+    console.warn("检查视频幂等状态时读取历史失败", err);
+  }
+
+  // 同一任务的并发轮询只让一个请求执行下载与计数，其余返回 Processing 继续轮询
+  if (finalizing.has(taskId)) {
+    return NextResponse.json({ status: "Processing" });
   }
 
   try {
@@ -289,26 +326,32 @@ export async function GET(request: Request) {
       });
     }
 
-    // Success：download_url 仅 1 小时有效，立即下载落盘并写回历史
-    const downloadUrl = await retrieveVideoDownloadUrl(result.fileId!, apiKey);
-    const fileName = toLocalVideoName(imageIndex + 1, Date.now());
-    const saved = await saveGeneratedFile(downloadUrl, fileName);
-    if (!saved) {
-      return NextResponse.json(
-        { error: "视频下载失败，请重试" },
-        { status: 502 },
-      );
-    }
-    const videoUrl = `/generated/${fileName}`;
+    finalizing.add(taskId);
+    let videoUrl: string;
     try {
-      // 只在成功挂载历史时计一次数：避免下载/写入重试导致重复计数
-      const attached = await attachVideoToHistory(historyId, imageIndex, videoUrl);
-      if (attached) {
-        await recordUsage("videos", 1);
+      // Success：download_url 仅 1 小时有效，立即下载落盘并写回历史
+      const downloadUrl = await retrieveVideoDownloadUrl(result.fileId!, apiKey);
+      const fileName = toLocalVideoName(imageIndex + 1, Date.now());
+      const saved = await saveGeneratedFile(downloadUrl, fileName);
+      if (!saved) {
+        return NextResponse.json(
+          { error: "视频下载失败，请重试" },
+          { status: 502 },
+        );
       }
-    } catch {
-      // 历史写入失败不影响本次视频返回
-      console.warn(`视频已保存但写入历史失败: ${videoUrl}`);
+      videoUrl = `/generated/${fileName}`;
+      try {
+        // 只在成功挂载历史时计一次数：避免下载/写入重试导致重复计数
+        const attached = await attachVideoToHistory(historyId, imageIndex, videoUrl);
+        if (attached) {
+          await recordUsage("videos", 1);
+        }
+      } catch {
+        // 历史写入失败不影响本次视频返回
+        console.warn(`视频已保存但写入历史失败: ${videoUrl}`);
+      }
+    } finally {
+      finalizing.delete(taskId);
     }
     return NextResponse.json({ status: "Success", videoUrl });
   } catch (err) {

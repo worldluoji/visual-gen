@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isJsonObject } from "@/lib/http";
 import {
   ASPECT_RATIOS,
   IMAGE_PROMPT_MAX_LENGTH,
@@ -20,6 +21,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "请求体必须是合法 JSON" }, { status: 400 });
   }
 
+  if (!isJsonObject(body)) {
+    return NextResponse.json({ error: "请求体必须是 JSON 对象" }, { status: 400 });
+  }
   const raw = body as {
     prompt?: unknown;
     aspectRatio?: unknown;

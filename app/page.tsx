@@ -15,6 +15,11 @@ import {
   VIDEO_POLL_TIMEOUT_MS,
 } from "@/lib/video";
 import { extractLastFrame } from "@/lib/video-frame";
+import {
+  deriveActiveVideoTasks,
+  videoKey,
+  type VideoTask,
+} from "@/lib/video-tasks";
 import { VideoDialog, type VideoSubmitRequest } from "./video-dialog";
 import { Lightbox } from "./lightbox";
 import {
@@ -71,23 +76,6 @@ const ERROR_DISMISS_MS = 8000;
 const N_OPTIONS = Array.from({ length: N_MAX - N_MIN + 1 }, (_, i) => i + N_MIN);
 // 历史区首屏批次数，点「加载更多」逐页追加
 const HISTORY_PAGE_SIZE = 10;
-
-interface VideoTask {
-  phase: "submitting" | "generating" | "done" | "error";
-  historyId: string;
-  imageIndex: number;
-  taskId?: string;
-  startedAt?: number;
-  videoUrl?: string;
-  error?: string;
-  /** 提交时的弹窗参数，失败后就地重试复用 */
-  req?: VideoSubmitRequest;
-}
-
-// 视频任务以「历史条目:图片序号」为键，刷新后可从历史播种恢复，多批次互不覆盖
-function videoKey(historyId: string, imageIndex: number): string {
-  return `${historyId}:${imageIndex}`;
-}
 
 type DialogTarget =
   | {
@@ -274,6 +262,8 @@ export default function Home() {
   function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
     setError(null);
     const file = e.target.files?.[0];
+    // 清空 input，允许移除后再次选择同一文件
+    e.target.value = "";
     if (!file) {
       setRefImage(null);
       return;
@@ -497,25 +487,11 @@ export default function Home() {
     });
   }
 
-  // 进行中的视频任务 = 历史里的 pendingVideo ∪ 本机交互状态；本机状态优先，
-  // 因此刷新后能恢复轮询，而本机已有的 done/error 不被覆盖
-  const activeVideoTasks = useMemo(() => {
-    const derived: Record<string, VideoTask> = {};
-    for (const entry of history) {
-      entry.images.forEach((img, i) => {
-        if (img.pendingVideo && !img.videoUrl) {
-          derived[videoKey(entry.id, i)] = {
-            phase: "generating",
-            historyId: entry.id,
-            imageIndex: i,
-            taskId: img.pendingVideo.taskId,
-            startedAt: img.pendingVideo.startedAt,
-          };
-        }
-      });
-    }
-    return { ...derived, ...videoTasks };
-  }, [history, videoTasks]);
+  // 历史里的 pendingVideo ∪ 本机交互状态；重生成时即使已有旧视频也要恢复轮询
+  const activeVideoTasks = useMemo(
+    () => deriveActiveVideoTasks(history, videoTasks),
+    [history, videoTasks],
+  );
 
   function openVideoDialog(historyId: string, imageIndex: number) {
     const entry = history.find((e) => e.id === historyId);
@@ -1389,6 +1365,11 @@ export default function Home() {
                             className="h-full w-full"
                           />
                         </div>
+                        {busy && (
+                          <span className="badge badge-warning w-fit text-[0.65rem]">
+                            重新生成中
+                          </span>
+                        )}
                         <button
                           type="button"
                           disabled={Boolean(extractingVideo)}

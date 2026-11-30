@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isJsonObject } from "@/lib/http";
 import {
   deleteHistoryEntry,
   readHistory,
@@ -21,6 +22,9 @@ export async function PATCH(
     return NextResponse.json({ error: "请求体必须是合法 JSON" }, { status: 400 });
   }
 
+  if (!isJsonObject(body)) {
+    return NextResponse.json({ error: "请求体必须是 JSON 对象" }, { status: 400 });
+  }
   const pinned = (body as { pinned?: unknown }).pinned;
   if (typeof pinned !== "boolean") {
     return NextResponse.json(

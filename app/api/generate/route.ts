@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isJsonObject } from "@/lib/http";
 import {
   generateImages,
   validateParams,
@@ -47,6 +48,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "请求体必须是合法 JSON" }, { status: 400 });
   }
 
+  if (!isJsonObject(body)) {
+    return NextResponse.json({ error: "请求体必须是 JSON 对象" }, { status: 400 });
+  }
   const rawParams = body as Partial<GenerationParams>;
   let params: GenerationParams;
   try {
@@ -75,15 +79,23 @@ export async function POST(request: Request) {
       { status: 429 },
     );
   }
-  const usage = await readToday();
+  // 先占住槽位再 await，避免并发请求同时通过检查后一起超限
+  inflight++;
+  let usage;
+  try {
+    usage = await readToday();
+  } catch (err) {
+    inflight--;
+    throw err;
+  }
   if (overQuota(usage.images, params.n, MAX_IMAGES_PER_DAY)) {
+    inflight--;
     return NextResponse.json(
       { error: `今日图片额度已用完（${MAX_IMAGES_PER_DAY} 张），明天再来吧` },
       { status: 429 },
     );
   }
 
-  inflight++;
   try {
     const result = await generateImages(params, apiKey);
 

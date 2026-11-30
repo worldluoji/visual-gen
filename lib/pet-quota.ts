@@ -43,6 +43,7 @@ export async function acquirePetQuota(
       status: 429,
     };
   }
+  inflight++;
   return { ok: true, apiKey };
 }
 

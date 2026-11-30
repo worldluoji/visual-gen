@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isJsonObject } from "@/lib/http";
 import { generateImages } from "@/lib/minimax";
 import {
   composePetPrompt,
@@ -33,6 +34,9 @@ export async function POST(
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "请求体必须是合法 JSON" }, { status: 400 });
+  }
+  if (!isJsonObject(body)) {
+    return NextResponse.json({ error: "请求体必须是 JSON 对象" }, { status: 400 });
   }
   const raw = body as { templateId?: unknown; variant?: unknown };
   const profession = findProfession(String(raw.templateId ?? ""));
