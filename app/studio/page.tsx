@@ -54,6 +54,11 @@ import type { GeneratedImage, HistoryEntry } from "@/lib/storage";
 import type { UsageDay } from "@/lib/usage";
 import { PROMPT_TEMPLATES, recentPrompts } from "@/lib/prompt-templates";
 import {
+  filterHistory,
+  resolveLastRequest,
+  waitingStage,
+} from "@/lib/studio-view";
+import {
   MAX_IMAGES_PER_DAY,
   MAX_VIDEOS_PER_DAY,
 } from "@/lib/usage-limits";
@@ -138,6 +143,8 @@ export default function StudioPage() {
     historyId: string | null;
   } | null>(null);
   const [historyVisible, setHistoryVisible] = useState(HISTORY_PAGE_SIZE);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const [videoTasks, setVideoTasks] = useState<Record<string, VideoTask>>({});
   const [usage, setUsage] = useState<UsageDay | null>(null);
 
@@ -288,13 +295,14 @@ export default function StudioPage() {
     reader.readAsDataURL(file);
   }
 
-  async function runGeneration(request: GenerateRequest) {
+  async function runGeneration(request: GenerateRequest, keepRequest = false) {
     setError(null);
     setLoading(true);
     setElapsedSec(0);
     setImages([]);
     setFailedCount(0);
-    setLastRequest(request);
+    // 重试失败张数不能覆盖原请求，否则「再创作一批」会沿用失败数作为数量
+    setLastRequest((prev) => resolveLastRequest(prev, request, keepRequest));
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
@@ -725,6 +733,10 @@ export default function StudioPage() {
       ),
     [history],
   );
+  const visibleHistory = useMemo(
+    () => filterHistory(displayHistory, { query: historyQuery, pinnedOnly }),
+    [displayHistory, historyQuery, pinnedOnly],
+  );
   const skeletonRatio = aspectRatio.replace(":", " / ");
   const dialogTask = dialogTarget
     ? activeVideoTasks[
@@ -1098,9 +1110,16 @@ export default function StudioPage() {
               </div>
             ))}
           </div>
-          <p className="text-center text-xs text-muted" role="status">
-            已等待 <span className="font-semibold tabular-nums text-soft">{elapsedSec}s</span> · 完成后将自动定位到结果
-          </p>
+          <div className="flex flex-col gap-1 text-center">
+            <p className="text-xs text-muted" role="status">
+              {waitingStage(elapsedSec) === "submitting"
+                ? "正在提交生成请求…"
+                : "MiniMax 正在生成，通常需要几分钟…"}
+            </p>
+            <p className="text-xs text-muted">
+              已等待 <span className="font-semibold tabular-nums text-soft">{elapsedSec}s</span> · 可以离开页面，完成后自动定位到结果
+            </p>
+          </div>
         </div>
       )}
 
@@ -1120,7 +1139,7 @@ export default function StudioPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    void runGeneration({ ...lastRequest, n: failedCount })
+                    void runGeneration({ ...lastRequest, n: failedCount }, true)
                   }
                   className="btn btn-secondary btn-sm"
                 >
@@ -1275,7 +1294,49 @@ export default function StudioPage() {
             </div>
             <span className="badge badge-neutral">{history.length} 批</span>
           </div>
-          {displayHistory.slice(0, historyVisible).map((entry) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={historyQuery}
+              onChange={(e) => {
+                setHistoryQuery(e.target.value);
+                setHistoryVisible(HISTORY_PAGE_SIZE);
+              }}
+              placeholder="搜索历史描述"
+              aria-label="搜索历史描述"
+              className="field max-w-xs"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setPinnedOnly((v) => !v);
+                setHistoryVisible(HISTORY_PAGE_SIZE);
+              }}
+              aria-pressed={pinnedOnly}
+              className={`btn btn-sm ${pinnedOnly ? "btn-primary" : "btn-secondary"}`}
+            >
+              <StarIcon style={{ fontSize: "0.8rem" }} /> 仅看收藏
+            </button>
+            {(historyQuery !== "" || pinnedOnly) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryQuery("");
+                  setPinnedOnly(false);
+                  setHistoryVisible(HISTORY_PAGE_SIZE);
+                }}
+                className="btn btn-ghost btn-sm"
+              >
+                清除筛选
+              </button>
+            )}
+          </div>
+          {visibleHistory.length === 0 && (
+            <div className="empty-state">
+              <span>没有匹配的历史记录，换个关键词试试。</span>
+            </div>
+          )}
+          {visibleHistory.slice(0, historyVisible).map((entry) => (
             <div key={entry.id} className="panel panel-solid panel-pad flex flex-col gap-3">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                 <div className="flex min-w-0 flex-1 basis-full flex-col gap-1 sm:basis-auto">
@@ -1413,13 +1474,13 @@ export default function StudioPage() {
               </div>
             </div>
           ))}
-          {displayHistory.length > historyVisible && (
+          {visibleHistory.length > historyVisible && (
             <button
               type="button"
               onClick={() => setHistoryVisible((v) => v + HISTORY_PAGE_SIZE)}
               className="btn btn-secondary self-center"
             >
-              加载更多（还有 {displayHistory.length - historyVisible} 批）
+              加载更多（还有 {visibleHistory.length - historyVisible} 批）
             </button>
           )}
         </section>

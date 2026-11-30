@@ -136,3 +136,8 @@
     - 原 `app/page.tsx` 整体迁移为 `app/studio/page.tsx`（仅组件名改为 StudioPage，业务逻辑不变），新增 Server Component 版 `app/page.tsx`（导出独立 metadata，零新依赖）
     - 导航 `site-header` 的「创作台」改指 `/studio`、品牌 logo 仍回 `/`；`layout` 默认标题改中性；404 文案同步；localStorage 三键不变，已有参数与草稿不丢
     - 纯路由结构调整，无逻辑单元变更，不新增单测（同第 9/20 条口径）；lint / tsc / test / build 全绿，README 同步）
+- 24. 体验 Quick Wins：历史检索、重试语义与等待反馈 ✅（已完成：
+    - 历史区新增描述关键字搜索（忽略大小写与首尾空白）与「仅看收藏」筛选，二者可叠加、一键清除；筛选结果复用既有分页逻辑，空结果显示空状态
+    - 修复「重试失败的 N 张」覆盖 `lastRequest` 导致后续「再创作一批」错误沿用失败张数作为数量的问题——重试保留原请求
+    - 生成中骨架区分「正在提交生成请求 / MiniMax 正在生成」阶段，并明确提示可离开页面、完成后自动定位到结果或稍后在历史查看
+    - 测试先行：`lib/studio-view.ts` 抽出三个纯函数（`filterHistory` / `resolveLastRequest` / `waitingStage`），`studio-view.test.ts` 表格驱动 16 例；Red→Green，376 例全绿，lint / tsc / build 通过，README 同步）
