@@ -34,7 +34,8 @@ export function ExportDataButton({
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
+      // 下载由浏览器异步处理，立即 revoke 在部分浏览器会导致文件为空
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "导出失败");
     } finally {

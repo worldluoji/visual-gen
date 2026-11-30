@@ -156,3 +156,8 @@
     - 数据导出：`ExportDataButton` 组件把 `/api/history`、`/api/pets` 响应导出为 JSON 文件，分别置于创作台历史区与宠物列表，纯客户端 Blob 下载，不涉及服务端存储改造
     - 宠物上传页贴士新增「创建后自动预生成 3 个动作视频，占用今日视频额度」；创作台历史区按钮字号改响应式（窄屏 `text-xs`、宽屏 `0.7rem`）
     - 测试先行：usage.test.ts 新增 4 例倒计时表格用例（12:00 / 23:59 / 23:59:59 / 零点）；Red→Green，389 例全绿，lint / tsc / build 通过，README 同步）
+- 28. 第三轮全面检视与修复 ✅（已完成：
+    - 中：`generateAll` 在每次 `generate` 的 finally 中清空 `busyKey`，两次请求之间存在可点击窗口，而卡片/表情单按钮、动作按钮、重做基准图、改名/删除/补充照片的禁用条件只看 `busyKey` 或 `managing`，批量期间仍可触发，造成并发覆盖（重复计费、状态错乱、孤儿文件）→ `lib/pet-types.ts` 新增 `isPetBusy` 纯函数（合并 busyKey/batch/managing/addingPhotos），客户端安全；页面统一用其派生 `busy` 驱动所有互斥按钮
+    - 低：`ExportDataButton` 立即 `revokeObjectURL` 在部分浏览器导致下载为空 → 改为 `setTimeout(..., 0)` 延迟释放
+    - `isPetBusy` 放在客户端安全的 `pet-types.ts` 并由 `lib/pets.ts` 重导出（测试仍从 pets 导入），避免客户端误引入 `node:fs`
+    - 测试先行：pets.test.ts 新增 5 例表格用例（含关键的「批量间隙 busyKey 已空但 batch 仍进行」）；Red→Green，394 例全绿，lint / tsc / build 通过，README 同步）

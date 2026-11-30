@@ -12,7 +12,7 @@ import {
   memeCaption,
 } from "@/lib/pet-templates";
 import { scoreDataUrl } from "@/lib/pet-clarity-browser";
-import { PET_NAME_MAX_LENGTH, type Pet } from "@/lib/pet-types";
+import { PET_NAME_MAX_LENGTH, isPetBusy, type Pet } from "@/lib/pet-types";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { LightboxImage } from "@/components/lightbox-image";
 import {
@@ -314,6 +314,14 @@ export default function PetDetailPage({
     );
   }
 
+  // 批量生成在两次请求间会短暂清空 busyKey，必须把 batch 一并纳入，
+  // 否则间隙里点单张按钮会并发覆盖（重复计费 / 状态错乱）
+  const busy = isPetBusy({
+    busyKey,
+    batch: batch !== null,
+    managing,
+    addingPhotos,
+  });
   const cardCount = pet.cards.filter((c) => c.cardUrl).length;
   const memeCount = pet.cards.filter((c) => c.memeUrl).length;
   const videoCount = pet.actions.filter((a) => a.videoUrl).length;
@@ -370,7 +378,7 @@ export default function PetDetailPage({
                     }
                   });
                 }}
-                disabled={managing || nameDraft.trim() === ""}
+                disabled={busy || nameDraft.trim() === ""}
                 className="btn btn-primary btn-sm"
               >
                 保存
@@ -390,6 +398,7 @@ export default function PetDetailPage({
                 setNameDraft(pet.name);
                 setEditingName(true);
               }}
+              disabled={busy}
               className="btn btn-secondary btn-sm"
             >
               编辑名字
@@ -398,7 +407,7 @@ export default function PetDetailPage({
           <button
             type="button"
             onClick={() => void handleDelete()}
-            disabled={managing}
+            disabled={busy}
             className="btn btn-danger btn-sm"
           >
             <TrashIcon style={{ fontSize: "0.8rem" }} /> 删除
@@ -457,7 +466,7 @@ export default function PetDetailPage({
                       <button
                         type="button"
                         onClick={() => void generate("base")}
-                        disabled={busyKey === "base" || managing}
+                        disabled={busy}
                         className="btn btn-secondary btn-sm"
                       >
                         {busyKey === "base" ? (
@@ -468,7 +477,7 @@ export default function PetDetailPage({
                         {busyKey === "base" ? "重做中…" : "重做基准形象"}
                       </button>
                       <label
-                        className={`btn btn-secondary btn-sm ${addingPhotos ? "pointer-events-none opacity-50" : ""}`}
+                        className={`btn btn-secondary btn-sm ${busy ? "pointer-events-none opacity-50" : ""}`}
                       >
                         <ImageIcon />
                         {addingPhotos ? "补充中…" : "补充照片"}
@@ -478,7 +487,7 @@ export default function PetDetailPage({
                           multiple
                           onChange={(e) => void handleAddPhotos(e)}
                           className="hidden"
-                          disabled={addingPhotos}
+                          disabled={busy}
                         />
                       </label>
                     </div>
@@ -492,7 +501,7 @@ export default function PetDetailPage({
                     <button
                       type="button"
                       onClick={() => void generate("base")}
-                      disabled={busyKey === "base"}
+                      disabled={busy}
                       className="btn btn-primary btn-sm"
                     >
                       {busyKey === "base" ? (
@@ -582,7 +591,7 @@ export default function PetDetailPage({
                   onClick={() =>
                     void generateAll(tab === "cards" ? "card" : "meme")
                   }
-                  disabled={busyKey !== "" || batch !== null || !pet.baseImage}
+                  disabled={busy || !pet.baseImage}
                   className="btn btn-primary btn-sm"
                 >
                   {batch ? (
@@ -603,7 +612,7 @@ export default function PetDetailPage({
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {PET_PROFESSIONS.map((p) => {
                 const card = pet.cards.find((c) => c.templateId === p.id);
-                const canGenerate = Boolean(pet.baseImage) && busyKey === "";
+                const canGenerate = Boolean(pet.baseImage) && !busy;
                 return (
                   <div key={p.id} className="generation-card">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -727,8 +736,7 @@ export default function PetDetailPage({
               {PET_ACTIONS.map((action) => {
                 const state = pet.actions.find((a) => a.actionId === action.id);
                 const pending = Boolean(state?.pendingTaskId);
-                const canGenerate =
-                  Boolean(pet.baseImage) && !pending && busyKey === "";
+                const canGenerate = Boolean(pet.baseImage) && !pending && !busy;
                 return (
                   <div key={action.id} className="generation-card media-card">
                     <div className="flex flex-wrap items-center justify-between gap-2">

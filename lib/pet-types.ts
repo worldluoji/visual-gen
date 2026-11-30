@@ -36,3 +36,18 @@ export interface Pet {
   /** 分享页被浏览次数（每次访问 +1） */
   views?: number;
 }
+
+/** 工作台互斥忙碌判断：任一操作进行时，其它会互相覆盖的操作都应禁用 */
+export function isPetBusy(flags: {
+  busyKey: string;
+  batch: boolean;
+  managing: boolean;
+  addingPhotos: boolean;
+}): boolean {
+  return (
+    flags.busyKey !== "" ||
+    flags.batch ||
+    flags.managing ||
+    flags.addingPhotos
+  );
+}

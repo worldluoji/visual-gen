@@ -15,6 +15,7 @@ import {
   hasPendingAction,
   isPetActionFinalized,
   isPetActionTaskTimedOut,
+  isPetBusy,
   isPetMediaPath,
   localPetFileToDataUrl,
   makePet,
@@ -430,5 +431,31 @@ describe("recordPetView 分享页浏览量", () => {
     const before = await readFile(petsFile, "utf-8");
     expect(await recordPetView(OTHER_ID, petsFile)).toBe(false);
     expect(await readFile(petsFile, "utf-8")).toBe(before);
+  });
+});
+
+describe("isPetBusy 互斥忙碌判断", () => {
+  const idle = {
+    busyKey: "",
+    batch: false,
+    managing: false,
+    addingPhotos: false,
+  };
+  it.each([
+    { name: "空闲可操作", flags: idle, want: false },
+    {
+      name: "单个生成进行中",
+      flags: { ...idle, busyKey: "football-card" },
+      want: true,
+    },
+    {
+      name: "批量进行中但单次 busyKey 已清空的间隙仍需禁用",
+      flags: { ...idle, batch: true },
+      want: true,
+    },
+    { name: "改名/删除进行中", flags: { ...idle, managing: true }, want: true },
+    { name: "补充照片进行中", flags: { ...idle, addingPhotos: true }, want: true },
+  ])("$name", ({ flags, want }) => {
+    expect(isPetBusy(flags)).toBe(want);
   });
 });

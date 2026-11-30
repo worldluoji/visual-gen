@@ -5,7 +5,12 @@ import { VIDEO_POLL_TIMEOUT_MS } from "./video";
 import type { Pet, PetActionState, PetCard, PetPhoto } from "./pet-types";
 
 export type { Pet, PetActionState, PetCard, PetPhoto } from "./pet-types";
-export { PET_NAME_MAX_LENGTH, PET_PHOTO_MAX, PET_PHOTO_MIN } from "./pet-types";
+export {
+  PET_NAME_MAX_LENGTH,
+  PET_PHOTO_MAX,
+  PET_PHOTO_MIN,
+  isPetBusy,
+} from "./pet-types";
 
 export const PETS_FILE = join(process.cwd(), "data", "pets.json");
 
