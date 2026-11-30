@@ -182,6 +182,16 @@ export function addPetPhotos(
   });
 }
 
+/** 分享页每次访问累加浏览量；写入失败由调用方吞掉，不影响页面渲染 */
+export function recordPetView(
+  petId: string,
+  petsFile: string = PETS_FILE,
+): Promise<boolean> {
+  return mutatePet(petId, petsFile, (pet) => {
+    pet.views = (pet.views ?? 0) + 1;
+  });
+}
+
 /** 收集宠物引用的全部本系统媒体文件名；远端路径与历史命名均忽略 */
 export function collectPetMediaFileNames(pet: Pet): string[] {
   const paths = [

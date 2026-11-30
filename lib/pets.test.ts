@@ -21,6 +21,7 @@ import {
   petImageExtension,
   petMediaFileName,
   readPets,
+  recordPetView,
   setPetActionTask,
   setPetName,
   setPetBaseImage,
@@ -405,5 +406,29 @@ describe("宠物生命周期：媒体收集 / 删除 / 改名 / 补照片", () =
     expect(pet.photos[1]).toEqual(photo);
     expect(await setPetName(OTHER_ID, "x", petsFile)).toBe(false);
     expect(await addPetPhotos(OTHER_ID, [photo], petsFile)).toBe(false);
+  });
+});
+
+describe("recordPetView 分享页浏览量", () => {
+  it.each([
+    { name: "首次浏览从 0 起算", initialViews: undefined, times: 1, want: 1 },
+    { name: "多次浏览累加", initialViews: 3, times: 2, want: 5 },
+  ])("$name", async ({ initialViews, times, want }) => {
+    const pet = samplePet();
+    if (initialViews !== undefined) {
+      pet.views = initialViews;
+    }
+    await upsertPet(pet, petsFile);
+    for (let i = 0; i < times; i++) {
+      expect(await recordPetView(PET_ID, petsFile)).toBe(true);
+    }
+    expect(findPet(await readPets(petsFile), PET_ID)!.views).toBe(want);
+  });
+
+  it("目标不存在返回 false 且不写文件", async () => {
+    await upsertPet(samplePet(), petsFile);
+    const before = await readFile(petsFile, "utf-8");
+    expect(await recordPetView(OTHER_ID, petsFile)).toBe(false);
+    expect(await readFile(petsFile, "utf-8")).toBe(before);
   });
 });

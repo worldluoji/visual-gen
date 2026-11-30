@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { findPet, readPets, type Pet } from "@/lib/pets";
+import { findPet, readPets, recordPetView, type Pet } from "@/lib/pets";
 import {
   findAction,
   findProfession,
   memeCaption,
 } from "@/lib/pet-templates";
 import { CopyLinkButton } from "@/components/copy-link-button";
+import { DownloadAllButton } from "@/components/download-all-button";
 import { LightboxImage } from "@/components/lightbox-image";
 import {
   ArrowRightIcon,
@@ -44,6 +45,15 @@ export default async function SharePage({
   if (!pet) {
     notFound();
   }
+  // 浏览量计数失败不影响页面渲染
+  let viewCount = pet.views ?? 0;
+  try {
+    if (await recordPetView(id)) {
+      viewCount += 1;
+    }
+  } catch {
+    // 静默
+  }
   const cards = generatedCards(pet);
   const videos = pet.actions.filter((a) => a.videoUrl);
 
@@ -65,6 +75,7 @@ export default async function SharePage({
               职业卡、表情包与动作小剧场，全部由 MiniMax 基于几张照片生成。点开看看它又解锁了什么新身份。
             </p>
             <div className="flex flex-wrap items-center gap-3">
+              <span className="badge badge-neutral">被浏览 {viewCount} 次</span>
               <CopyLinkButton path={`/share/${id}`} label="复制此页链接" />
               <Link href="/pets" className="btn btn-primary">
                 <PawIcon /> 也做我的分身 <ArrowRightIcon />
@@ -106,6 +117,10 @@ export default async function SharePage({
             <h2 className="section-title">职业卡与表情包</h2>
             <p className="section-subtitle">每个身份都是一次独立创作，点击图片可放大。</p>
           </div>
+          <DownloadAllButton
+            urls={cards.flatMap((c) => [c.cardUrl, c.memeUrl])}
+            label="下载图片"
+          />
         </div>
         {cards.length === 0 ? (
           <div className="empty-state">
@@ -148,6 +163,10 @@ export default async function SharePage({
             <h2 className="section-title">宠物小剧场</h2>
             <p className="section-subtitle">点头、卖萌、耍赖……它比你想的更戏多。</p>
           </div>
+          <DownloadAllButton
+            urls={videos.map((v) => v.videoUrl)}
+            label="下载视频"
+          />
         </div>
         {videos.length === 0 ? (
           <div className="empty-state">

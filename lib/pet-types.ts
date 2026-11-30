@@ -33,4 +33,6 @@ export interface Pet {
   cards: PetCard[];
   actions: PetActionState[];
   createdAt: number;
+  /** 分享页被浏览次数（每次访问 +1） */
+  views?: number;
 }

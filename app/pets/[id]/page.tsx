@@ -74,6 +74,11 @@ export default function PetDetailPage({
   const [nameDraft, setNameDraft] = useState("");
   const [managing, setManaging] = useState(false);
   const [addingPhotos, setAddingPhotos] = useState(false);
+  const [batch, setBatch] = useState<{
+    kind: "card" | "meme";
+    done: number;
+    total: number;
+  } | null>(null);
   const preloadStarted = useRef(false);
 
   const refresh = useCallback(() => {
@@ -166,7 +171,10 @@ export default function PetDetailPage({
     return () => clearInterval(timer);
   }, [pet, id, refresh]);
 
-  async function generate(kind: "base" | "card" | "meme", templateId = "") {
+  async function generate(
+    kind: "base" | "card" | "meme",
+    templateId = "",
+  ): Promise<boolean> {
     const key = kind === "base" ? "base" : `${templateId}-${kind}`;
     setBusyKey(key);
     setError("");
@@ -187,11 +195,37 @@ export default function PetDetailPage({
         throw new Error(data.error ?? "生成失败");
       }
       refresh();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "生成失败");
+      return false;
     } finally {
       setBusyKey("");
     }
+  }
+
+  async function generateAll(kind: "card" | "meme") {
+    const targets = PET_PROFESSIONS.filter((p) => {
+      const card = pet?.cards.find((c) => c.templateId === p.id);
+      return kind === "card" ? !card?.cardUrl : !card?.memeUrl;
+    });
+    if (targets.length === 0) {
+      setError(kind === "card" ? "职业卡已全部生成" : "表情包已全部生成");
+      return;
+    }
+    setError("");
+    setBatch({ kind, done: 0, total: targets.length });
+    let completed = 0;
+    for (const profession of targets) {
+      // 额度耗尽等失败时停止，避免连续报错覆盖提示
+      if (!(await generate(kind, profession.id))) {
+        break;
+      }
+      completed++;
+      setBatch((prev) => (prev ? { ...prev, done: completed } : prev));
+    }
+    setBatch(null);
+    refresh();
   }
 
   async function patchPet(body: Record<string, unknown>): Promise<boolean> {
@@ -542,9 +576,28 @@ export default function PetDetailPage({
                     : "夸张表情版加中文文案，可直接下载分享。"}
                 </p>
               </div>
-              <span className="badge badge-neutral">
-                {tab === "cards" ? cardCount : memeCount} / {PET_PROFESSIONS.length}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void generateAll(tab === "cards" ? "card" : "meme")
+                  }
+                  disabled={busyKey !== "" || batch !== null || !pet.baseImage}
+                  className="btn btn-primary btn-sm"
+                >
+                  {batch ? (
+                    <SpinnerIcon className="spin-slow" />
+                  ) : (
+                    <SparkIcon />
+                  )}
+                  {batch
+                    ? `批量生成中 ${batch.done}/${batch.total}`
+                    : `一键生成全部${tab === "cards" ? "职业卡" : "表情包"}`}
+                </button>
+                <span className="badge badge-neutral">
+                  {tab === "cards" ? cardCount : memeCount} / {PET_PROFESSIONS.length}
+                </span>
+              </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

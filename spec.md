@@ -146,3 +146,8 @@
     - `lib/pets.ts` 新增 `collectPetMediaFileNames`（仅认 `pet-{uuid}-{kind}-{seq}` 本系统路径）、`deletePet`（先写回数据再删文件，崩溃最坏留孤儿）、`setPetName`、`addPetPhotos`
     - `/pets/[id]` UI：顶部编辑名字 / 删除（二次确认后跳列表），基准图卡上「重做基准形象」（既有 POST /base 本就支持重做，仅缺入口）与「补充照片」（浏览器 canvas 评分后提交）
     - 测试先行：pets.test.ts 新增 6 例（媒体收集 3 态、删除含跨宠物隔离、目标不存在不改文件、改名/补照片）；Red→Green，382 例全绿，lint / tsc / build 通过，README 同步）
+- 26. 批量生成与分享增强 ✅（已完成：
+    - `/pets/[id]` 职业卡 / 表情包 tab 新增「一键生成全部」：过滤尚未生成的模板后串行调用既有 `POST /cards`，显示 `done/total` 进度，额度耗尽等失败即停止；`generate` 重构为返回 boolean 供批量判断，未新增后端接口
+    - 分享页新增浏览量：`Pet.views?` 字段 + `recordPetView` 纯函数（每次访问 +1，写入失败静默不影响渲染），hero 展示「被浏览 N 次」
+    - 分享页新增 `DownloadAllButton`（客户端零依赖，逐个触发下载，浏览器可能提示多文件下载授权），图片区 / 视频区各一个
+    - 测试先行：pets.test.ts 新增 3 例（浏览量首次/累加/目标不存在且不写文件）；Red→Green，385 例全绿，lint / tsc / build 通过，README 同步）
