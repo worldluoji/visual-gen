@@ -6,8 +6,11 @@ import type { PetActionState } from "./pet-types";
 import { VIDEO_POLL_TIMEOUT_MS } from "./video";
 import {
   PET_MEDIA_FILE_RE,
+  addPetPhotos,
   attachPetActionVideo,
   clearPetActionTask,
+  collectPetMediaFileNames,
+  deletePet,
   findPet,
   hasPendingAction,
   isPetActionFinalized,
@@ -19,6 +22,7 @@ import {
   petMediaFileName,
   readPets,
   setPetActionTask,
+  setPetName,
   setPetBaseImage,
   setPetCard,
   upsertPet,
@@ -325,5 +329,81 @@ describe("宠物动作轮询派生纯函数", () => {
     ])("$name", ({ state, want }) => {
       expect(isPetActionTaskTimedOut(state as PetActionState, now)).toBe(want);
     });
+  });
+});
+
+describe("宠物生命周期：媒体收集 / 删除 / 改名 / 补照片", () => {
+  it.each([
+    { name: "新宠物无媒体", pet: { ...samplePet(), photos: [] }, want: [] },
+    {
+      name: "照片+基准图+职业卡+表情+动作视频",
+      pet: {
+        ...samplePet(),
+        baseImage: `/generated/pet-${PET_ID}-base-1.png`,
+        cards: [
+          {
+            templateId: "football",
+            cardUrl: `/generated/pet-${PET_ID}-card-1.png`,
+            memeUrl: `/generated/pet-${PET_ID}-meme-1.png`,
+          },
+        ],
+        actions: [{ actionId: "nod", videoUrl: `/generated/pet-${PET_ID}-action-1.mp4` }],
+      },
+      want: [
+        `pet-${PET_ID}-photo-1.png`,
+        `pet-${PET_ID}-base-1.png`,
+        `pet-${PET_ID}-card-1.png`,
+        `pet-${PET_ID}-meme-1.png`,
+        `pet-${PET_ID}-action-1.mp4`,
+      ],
+    },
+    {
+      name: "非本系统路径被排除",
+      pet: {
+        ...samplePet(),
+        photos: [{ url: "https://cdn.example.com/photo.png", clarity: 1 }],
+        baseImage: "/generated/123-1.png",
+      },
+      want: [],
+    },
+  ])("$name", ({ pet, want }) => {
+    expect(collectPetMediaFileNames(pet)).toEqual(want);
+  });
+
+  it("deletePet 移除条目并清理媒体，不误删其他宠物的文件", async () => {
+    await upsertPet(samplePet(), petsFile);
+    await upsertPet(samplePet(OTHER_ID), petsFile);
+    const own = `pet-${PET_ID}-photo-1.png`;
+    const other = `pet-${OTHER_ID}-photo-1.png`;
+    await writeFile(join(generatedDir, own), "a");
+    await writeFile(join(generatedDir, other), "b");
+
+    expect(await deletePet(PET_ID, petsFile, generatedDir)).toBe(true);
+    expect((await readPets(petsFile)).map((p) => p.id)).toEqual([OTHER_ID]);
+    await expect(readFile(join(generatedDir, own), "utf-8")).rejects.toThrow();
+    expect(await readFile(join(generatedDir, other), "utf-8")).toBe("b");
+  });
+
+  it("deletePet 条目不存在返回 false 且不写文件", async () => {
+    await upsertPet(samplePet(), petsFile);
+    const before = await readFile(petsFile, "utf-8");
+    expect(await deletePet(OTHER_ID, petsFile, generatedDir)).toBe(false);
+    expect(await readFile(petsFile, "utf-8")).toBe(before);
+  });
+
+  it("setPetName / addPetPhotos 更新条目且目标不存在返回 false", async () => {
+    await upsertPet(samplePet(), petsFile);
+    expect(await setPetName(PET_ID, "小财", petsFile)).toBe(true);
+    const photo: PetPhoto = {
+      url: `/generated/pet-${PET_ID}-photo-2.png`,
+      clarity: 200,
+    };
+    expect(await addPetPhotos(PET_ID, [photo], petsFile)).toBe(true);
+    const pet = findPet(await readPets(petsFile), PET_ID)!;
+    expect(pet.name).toBe("小财");
+    expect(pet.photos).toHaveLength(2);
+    expect(pet.photos[1]).toEqual(photo);
+    expect(await setPetName(OTHER_ID, "x", petsFile)).toBe(false);
+    expect(await addPetPhotos(OTHER_ID, [photo], petsFile)).toBe(false);
   });
 });

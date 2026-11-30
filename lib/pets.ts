@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { GENERATED_DIR } from "./storage";
 import { VIDEO_POLL_TIMEOUT_MS } from "./video";
@@ -160,6 +160,69 @@ export function setPetBaseImage(
   return mutatePet(petId, petsFile, (pet) => {
     pet.baseImage = url;
   });
+}
+
+export function setPetName(
+  petId: string,
+  name: string,
+  petsFile: string = PETS_FILE,
+): Promise<boolean> {
+  return mutatePet(petId, petsFile, (pet) => {
+    pet.name = name;
+  });
+}
+
+export function addPetPhotos(
+  petId: string,
+  photos: PetPhoto[],
+  petsFile: string = PETS_FILE,
+): Promise<boolean> {
+  return mutatePet(petId, petsFile, (pet) => {
+    pet.photos.push(...photos);
+  });
+}
+
+/** 收集宠物引用的全部本系统媒体文件名；远端路径与历史命名均忽略 */
+export function collectPetMediaFileNames(pet: Pet): string[] {
+  const paths = [
+    ...pet.photos.map((photo) => photo.url),
+    pet.baseImage,
+    ...pet.cards.flatMap((card) => [card.cardUrl, card.memeUrl]),
+    ...pet.actions.map((action) => action.videoUrl),
+  ];
+  const names: string[] = [];
+  for (const path of paths) {
+    const match = path ? PET_MEDIA_FILE_RE.exec(path) : null;
+    if (match) {
+      names.push(match[1]);
+    }
+  }
+  return names;
+}
+
+/** 删除宠物并清理其全部落盘媒体；先写回数据再删文件（崩溃最坏留孤儿文件） */
+export async function deletePet(
+  petId: string,
+  petsFile: string = PETS_FILE,
+  generatedDir: string = GENERATED_DIR,
+): Promise<boolean> {
+  const pets = await readPets(petsFile);
+  const index = pets.findIndex((pet) => pet.id === petId);
+  if (index < 0) {
+    return false;
+  }
+  const [removed] = pets.splice(index, 1);
+  await writePets(pets, petsFile);
+  for (const name of collectPetMediaFileNames(removed)) {
+    try {
+      await unlink(join(generatedDir, name));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        console.warn(`宠物媒体文件清理失败: ${name}`, err);
+      }
+    }
+  }
+  return true;
 }
 
 export function setPetCard(

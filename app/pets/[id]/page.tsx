@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { VIDEO_POLL_INTERVAL_MS } from "@/lib/video";
 import {
   PET_ACTIONS,
@@ -10,7 +11,8 @@ import {
   PRELOAD_ACTIONS,
   memeCaption,
 } from "@/lib/pet-templates";
-import type { Pet } from "@/lib/pet-types";
+import { scoreDataUrl } from "@/lib/pet-clarity-browser";
+import { PET_NAME_MAX_LENGTH, type Pet } from "@/lib/pet-types";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { LightboxImage } from "@/components/lightbox-image";
 import {
@@ -23,6 +25,7 @@ import {
   RefreshIcon,
   SparkIcon,
   SpinnerIcon,
+  TrashIcon,
   WandIcon,
 } from "@/components/icons";
 import { MemeCard } from "../meme-card";
@@ -62,10 +65,15 @@ export default function PetDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const router = useRouter();
   const [pet, setPet] = useState<Pet | null>(null);
   const [error, setError] = useState("");
   const [busyKey, setBusyKey] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [managing, setManaging] = useState(false);
+  const [addingPhotos, setAddingPhotos] = useState(false);
   const preloadStarted = useRef(false);
 
   const refresh = useCallback(() => {
@@ -186,6 +194,79 @@ export default function PetDetailPage({
     }
   }
 
+  async function patchPet(body: Record<string, unknown>): Promise<boolean> {
+    setError("");
+    setManaging(true);
+    try {
+      const res = await fetch(`/api/pets/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error ?? "更新失败");
+      }
+      refresh();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "更新失败");
+      return false;
+    } finally {
+      setManaging(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm(`删除「${pet?.name ?? "这只宠物"}」及其全部图片与视频？不可恢复。`)) {
+      return;
+    }
+    setError("");
+    setManaging(true);
+    try {
+      const res = await fetch(`/api/pets/${id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error ?? "删除失败");
+      }
+      router.push("/pets");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "删除失败");
+      setManaging(false);
+    }
+  }
+
+  async function handleAddPhotos(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) {
+      return;
+    }
+    setError("");
+    setAddingPhotos(true);
+    try {
+      const uploaded = await Promise.all(
+        files.map(async (file) => {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error(`读取 ${file.name} 失败`));
+            reader.readAsDataURL(file);
+          });
+          return { dataUrl, score: await scoreDataUrl(dataUrl) };
+        }),
+      );
+      await patchPet({
+        photos: uploaded.map((u) => u.dataUrl),
+        clarity: uploaded.map((u) => u.score),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "补充照片失败");
+    } finally {
+      setAddingPhotos(false);
+    }
+  }
+
   if (!pet) {
     return (
       <main className="page-shell">
@@ -237,6 +318,57 @@ export default function PetDetailPage({
           >
             <RefreshIcon />
           </button>
+          {editingName ? (
+            <>
+              <input
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                maxLength={PET_NAME_MAX_LENGTH}
+                aria-label="宠物名字"
+                className="field max-w-40"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  void patchPet({ name: nameDraft.trim() }).then((ok) => {
+                    if (ok) {
+                      setEditingName(false);
+                    }
+                  });
+                }}
+                disabled={managing || nameDraft.trim() === ""}
+                className="btn btn-primary btn-sm"
+              >
+                保存
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingName(false)}
+                className="btn btn-secondary btn-sm"
+              >
+                取消
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setNameDraft(pet.name);
+                setEditingName(true);
+              }}
+              className="btn btn-secondary btn-sm"
+            >
+              编辑名字
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleDelete()}
+            disabled={managing}
+            className="btn btn-danger btn-sm"
+          >
+            <TrashIcon style={{ fontSize: "0.8rem" }} /> 删除
+          </button>
           <CopyLinkButton path={`/share/${id}`} />
           <Link href={`/share/${id}`} className="btn btn-secondary btn-sm">
             <ExternalIcon /> 打开分享页
@@ -287,6 +419,35 @@ export default function PetDetailPage({
                     <p className="text-xs leading-relaxed text-muted">
                       所有职业卡与视频都基于这张形象生成，点击图片可放大查看。
                     </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void generate("base")}
+                        disabled={busyKey === "base" || managing}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        {busyKey === "base" ? (
+                          <SpinnerIcon className="spin-slow" />
+                        ) : (
+                          <RefreshIcon />
+                        )}
+                        {busyKey === "base" ? "重做中…" : "重做基准形象"}
+                      </button>
+                      <label
+                        className={`btn btn-secondary btn-sm ${addingPhotos ? "pointer-events-none opacity-50" : ""}`}
+                      >
+                        <ImageIcon />
+                        {addingPhotos ? "补充中…" : "补充照片"}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          multiple
+                          onChange={(e) => void handleAddPhotos(e)}
+                          className="hidden"
+                          disabled={addingPhotos}
+                        />
+                      </label>
+                    </div>
                   </>
                 ) : (
                   <div className="empty-state">
@@ -360,7 +521,7 @@ export default function PetDetailPage({
                 <div className="panel panel-pad">
                   <h3 className="text-sm font-semibold">一致性小提示</h3>
                   <p className="mt-2 text-xs leading-relaxed text-muted">
-                    职业卡与表情包分别独立生成，视频以基准图为首帧。想要更像它，可以补充更多角度清晰的照片后重新创建基准形象。目前只保证神似，不做像素级微调。
+                    职业卡与表情包分别独立生成，视频以基准图为首帧。想要更像它，可以「补充照片」后「重做基准形象」。目前只保证神似，不做像素级微调。
                   </p>
                 </div>
               </div>

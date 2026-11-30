@@ -141,3 +141,8 @@
     - 修复「重试失败的 N 张」覆盖 `lastRequest` 导致后续「再创作一批」错误沿用失败张数作为数量的问题——重试保留原请求
     - 生成中骨架区分「正在提交生成请求 / MiniMax 正在生成」阶段，并明确提示可离开页面、完成后自动定位到结果或稍后在历史查看
     - 测试先行：`lib/studio-view.ts` 抽出三个纯函数（`filterHistory` / `resolveLastRequest` / `waitingStage`），`studio-view.test.ts` 表格驱动 16 例；Red→Green，376 例全绿，lint / tsc / build 通过，README 同步）
+- 25. 宠物生命周期闭环 ✅（已完成：
+    - 兑现 README 既有承诺「补充角度照片后重建基准形象」：新增 `PATCH /api/pets/[id]` 支持改名与追加照片（Data URL 校验 + 清晰度入库 + 容量上限 + 部分落盘失败回滚文件），`DELETE /api/pets/[id]` 删除宠物并清理其全部媒体
+    - `lib/pets.ts` 新增 `collectPetMediaFileNames`（仅认 `pet-{uuid}-{kind}-{seq}` 本系统路径）、`deletePet`（先写回数据再删文件，崩溃最坏留孤儿）、`setPetName`、`addPetPhotos`
+    - `/pets/[id]` UI：顶部编辑名字 / 删除（二次确认后跳列表），基准图卡上「重做基准形象」（既有 POST /base 本就支持重做，仅缺入口）与「补充照片」（浏览器 canvas 评分后提交）
+    - 测试先行：pets.test.ts 新增 6 例（媒体收集 3 态、删除含跨宠物隔离、目标不存在不改文件、改名/补照片）；Red→Green，382 例全绿，lint / tsc / build 通过，README 同步）
