@@ -13,10 +13,15 @@ import {
 import { isBlurry } from "@/lib/pet-clarity";
 import { scoreDataUrl } from "@/lib/pet-clarity-browser";
 import {
+  GROUP_MAX_PETS,
+  GROUP_MIN_PETS,
+  GROUP_PROMPT_MAX_LENGTH,
   PET_NAME_MAX_LENGTH,
   PET_PHOTO_MAX,
   PET_PHOTO_MIN,
+  type GroupMode,
   type Pet,
+  type PetGroup,
 } from "@/lib/pet-types";
 import {
   ArrowRightIcon,
@@ -29,6 +34,8 @@ import {
   PawIcon,
   ShieldIcon,
   SparkIcon,
+  SpinnerIcon,
+  TrashIcon,
   UploadIcon,
 } from "@/components/icons";
 import { ExportDataButton } from "@/components/export-data-button";
@@ -74,6 +81,20 @@ export default function PetsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [groups, setGroups] = useState<PetGroup[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [groupMode, setGroupMode] = useState<GroupMode>("photo");
+  const [groupPrompt, setGroupPrompt] = useState("");
+  const [groupBusy, setGroupBusy] = useState(false);
+
+  const refreshGroups = useCallback(() => {
+    fetch("/api/pets/groups")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("加载失败"))))
+      .then((data: { groups: PetGroup[] }) => setGroups(data.groups))
+      .catch(() => {
+        // 合照列表加载失败不阻断主流程
+      });
+  }, []);
 
   const refresh = useCallback(() => {
     fetch("/api/pets")
@@ -86,7 +107,8 @@ export default function PetsPage() {
 
   useEffect(() => {
     refresh();
-  }, [refresh]);
+    refreshGroups();
+  }, [refresh, refreshGroups]);
 
   async function processFiles(files: File[]) {
     setError("");
@@ -148,6 +170,66 @@ export default function PetsPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建宠物失败");
       setBusy(false);
+    }
+  }
+
+  function toggleSelected(id: string) {
+    setError("");
+    if (selected.includes(id)) {
+      setSelected(selected.filter((item) => item !== id));
+      return;
+    }
+    if (selected.length >= GROUP_MAX_PETS) {
+      setError(`最多选择 ${GROUP_MAX_PETS} 只宠物`);
+      return;
+    }
+    setSelected([...selected, id]);
+  }
+
+  async function handleGenerateGroup() {
+    if (selected.length < GROUP_MIN_PETS) {
+      setError(`请至少选择 ${GROUP_MIN_PETS} 只宠物`);
+      return;
+    }
+    setError("");
+    setGroupBusy(true);
+    try {
+      const res = await fetch("/api/pets/groups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          petIds: selected,
+          mode: groupMode,
+          prompt: groupPrompt,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error ?? "生成合照失败");
+      }
+      setGroupPrompt("");
+      refreshGroups();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "生成合照失败");
+    } finally {
+      setGroupBusy(false);
+    }
+  }
+
+  async function handleDeleteGroup(id: string) {
+    if (!window.confirm("删除这张合照及其图片？不可恢复。")) {
+      return;
+    }
+    setError("");
+    try {
+      const res = await fetch(`/api/pets/groups/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error ?? "删除失败");
+      }
+      refreshGroups();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "删除合照失败");
     }
   }
 
@@ -387,6 +469,14 @@ export default function PetsPage() {
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleSelected(pet.id)}
+                        aria-pressed={selected.includes(pet.id)}
+                        className={`chip ${selected.includes(pet.id) ? "!border-accent !text-accent" : ""}`}
+                      >
+                        {selected.includes(pet.id) ? "已选" : "选择"}
+                      </button>
                       <Link
                         href={`/pets/${pet.id}`}
                         className="truncate text-base font-semibold transition-colors hover:text-accent"
@@ -422,6 +512,109 @@ export default function PetsPage() {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section className="panel panel-pad flex flex-col gap-5 fade-up">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 className="section-title">合照 / PK 海报</h2>
+            <p className="section-subtitle">
+              勾选 {GROUP_MIN_PETS}—{GROUP_MAX_PETS} 只已生成基准形象的宠物，一起同框或对战。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="badge badge-neutral">
+              已选 {selected.length} / {GROUP_MAX_PETS}
+            </span>
+            <ExportDataButton
+              apiPath="/api/pets/groups"
+              fileName="visual-gen-groups.json"
+              label="导出合照数据"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="tabs">
+            <button
+              type="button"
+              onClick={() => setGroupMode("photo")}
+              className={`tab ${groupMode === "photo" ? "tab-active" : ""}`}
+            >
+              大合照
+            </button>
+            <button
+              type="button"
+              onClick={() => setGroupMode("pk")}
+              className={`tab ${groupMode === "pk" ? "tab-active" : ""}`}
+            >
+              PK 海报
+            </button>
+          </div>
+          <input
+            value={groupPrompt}
+            onChange={(e) => setGroupPrompt(e.target.value)}
+            maxLength={GROUP_PROMPT_MAX_LENGTH}
+            placeholder="自定义画面描述（可选，留空用默认构图）"
+            aria-label="合照描述"
+            className="field !w-auto flex-1"
+          />
+          <button
+            type="button"
+            onClick={() => void handleGenerateGroup()}
+            disabled={groupBusy || busy}
+            className="btn btn-primary btn-sm"
+          >
+            {groupBusy ? (
+              <SpinnerIcon className="spin-slow" />
+            ) : (
+              <SparkIcon />
+            )}
+            {groupBusy
+              ? "生成中…"
+              : groupMode === "photo"
+                ? "生成合照"
+                : "生成 PK 海报"}
+          </button>
+        </div>
+
+        {groups.length > 0 ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {groups.map((group) => (
+              <div key={group.id} className="generation-card flex flex-col gap-3">
+                <div className="media-frame relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={group.imageUrl} alt="宠物合照" className="w-full" />
+                  {group.mode === "pk" && (
+                    <span
+                      className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-4xl font-black italic text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.8)]"
+                      aria-hidden="true"
+                    >
+                      VS
+                    </span>
+                  )}
+                </div>
+                <div className="card-actions text-xs">
+                  <span className="badge badge-neutral">
+                    {group.mode === "pk" ? "PK 海报" : "大合照"}
+                  </span>
+                  <Link href={`/share/group/${group.id}`} className="icon-link">
+                    分享页 <ExternalIcon />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteGroup(group.id)}
+                    className="icon-link !text-danger"
+                  >
+                    <TrashIcon /> 删除
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-faint">还没有合照，勾选上方宠物后点「生成」。</p>
         )}
       </section>
     </main>

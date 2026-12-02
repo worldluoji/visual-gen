@@ -161,3 +161,24 @@
     - 低：`ExportDataButton` 立即 `revokeObjectURL` 在部分浏览器导致下载为空 → 改为 `setTimeout(..., 0)` 延迟释放
     - `isPetBusy` 放在客户端安全的 `pet-types.ts` 并由 `lib/pets.ts` 重导出（测试仍从 pets 导入），避免客户端误引入 `node:fs`
     - 测试先行：pets.test.ts 新增 5 例表格用例（含关键的「批量间隙 busyKey 已空但 batch 仍进行」）；Red→Green，394 例全绿，lint / tsc / build 通过，README 同步）
+- 29. 体验补充一期（纯前端，零后端 / 零上游改动）✅（已完成：
+    - 生成配方库：`lib/recipe.ts`（`RECIPES_KEY` 沿用 `image-gen:` 前缀）提供 `parseRecipes` / `makeRecipe` / `addRecipe` / `removeRecipe` 纯函数与 localStorage 容错读写；配方保存「描述 + 模型/宽高比/档位/数量/风格」，名字 ≤24 字符、最多 12 条、同 id 覆盖置顶；偏好字段复用 `parseImagePrefs` 逐字段校验回退，损坏条目直接丢弃去重；创作台表单下方新增保存/套用/删除 UI，套用时滚动回顶部
+    - 前后对比：`components/compare-slider.tsx` 零依赖滑块（底层结果图 + 上层按百分比 clipPath 裁切参考图，透明 range 支持拖拽与键盘）；结果区「对比参考图」按钮、灯箱新增可选 `compareBefore` / `onCompare`（历史记录有参考图时可用），独立弹窗展示、ESC/背景/按钮关闭
+    - 表情包自定义文案：`lib/pet-caption.ts` 新增 `MEME_CAPTION_MAX_LENGTH=30` 与纯函数 `normalizeMemeCaption`（trim、空串回退默认、超长截断）；`/pets/[id]` 表情包 tab 每卡一个文案输入框，草稿仅存客户端 state，下载时以 canvas 合成，不影响上游生图
+    - 测试先行：新增 `lib/recipe.test.ts`（表驱动：回读/脏数据/截断/字段回退/去重/上限/键唯一性）与 `lib/pet-caption.test.ts`（回退/截断/保留 5 例）；Red 6 例→Green，vitest 414 例全绿，lint / tsc / build 通过，README 同步
+    - 已知边界：配方存浏览器本地，不跨设备/不随数据导出；表情包自定义文案不写入宠物记录，分享页仍显示默认文案；对比滑块仅在批次带参考图时出现；本阶段按约定不做历史相册/标签）
+- 30. 多图参考与自定义模板描述 ✅（已完成：
+    - 后端本就支持：`REFERENCE_MAX_COUNT=16`、`images: string[]`、`buildRequestBody` 逐项映射、`/api/generate` 与 `/api/enhance` 的本地转 Data URL 均已就绪，本阶段只补前端与历史持久化短板
+    - 创作台：`refImage: string | null` 改 `refImages: string[]`，上传控件支持多选、逐张校验（JPG/PNG/WebP、≤10MB）、去重与上限 16；缩略图网格可单张移除或清空；灯箱/结果区「作为参考图」改为追加（`appendReferenceImage` 纯函数）；「载入参数」用 `collectReferenceImages` 优先取多图字段、旧记录回退单图；提交生成与 H3 增强均带全部参考图
+    - 历史持久化：`HistoryEntry` 增 `referenceImages?: string[]`（与旧 `referenceImage` 并存兼容）；`resolveHistoryReferences` 把上传图以 `{ts}-{100001 起的进程级唯一序号}.ext` 落盘（避开生成图 `-1..-10`、单图参考 `-0` 以及相邻时间戳的其他请求），本地路径保留、远端/非法丢弃、相同入参只落盘一次；`collectHistoryReferences` 汇总新旧字段并仅按图片路径正则去重，截断与删除的文件清理逐张按「仍被保留条目引用」过滤；generate 路由同时写新旧两字段
+    - 自定义模板描述：`lib/pet-templates.ts` 新增 `PET_CUSTOM_PROMPT_MAX_LENGTH=500`、`validateCustomPetPrompt`（非法类型/超长显式拒绝，纯空白视为沿用模板）与 `selectPetPrompt`（有自定义则前置身份锚定词）；`/api/pets/[id]/cards` 接受可选 `customPrompt` 并校验；`/pets/[id]` 每张职业卡下方可填自定义描述，随单张与「一键生成全部」一同发送，草稿不入宠物记录
+    - 测试先行：storage 新增 `collectHistoryReferences` 7 例、`resolveHistoryReferences` 3 例、多参考图截断/删除清理 2 例；studio-view 新增 `appendReferenceImage` 5 例、`collectReferenceImages` 4 例；pet-templates 新增校验 7 例与选择 4 例；Red 32 例→Green，vitest 446 例全绿，lint / tsc / build 通过，README 同步
+    - 已知边界：参考图以 Base64 Data URL 随请求体传输，16 张大图会显著增大请求体；上传图的自定义描述只存编辑页 state，分享页仍按模板渲染；多图与旧单图字段并存期间，清理逻辑按「图片路径并集且去重」处理；自定义描述会追加卡片/表情各自的构图锚定词（表情保留头顶留白，避免叠字遮挡））
+- 31. 多宠物合照 / PK 与节日主题包 ✅（已完成：
+    - 合照数据模型：新增客户端安全的常量与类型于 `lib/pet-types.ts`（`GROUP_MIN_PETS=2` / `GROUP_MAX_PETS=6` / `GROUP_PROMPT_MAX_LENGTH=500` / `GroupMode` / `PetGroup`）；`lib/pet-groups.ts` 提供 `validateGroupRequest` / `makeGroup` / `readGroups` / `appendGroup` / `deleteGroup` / `deleteGroupsForPet` / `groupsContainingPet` / `collectGroupMediaFileNames`，独立存 `data/pet-groups.json`，媒体命名 `group-{uuid}-{seq}.{ext}`（不被历史/宠物清理正则命中）；删除宠物时按宠物目录同级的 groups 文件连带移除引用它的合照与媒体
+    - 合照生成：`POST /api/pets/groups` 校验 2—6 只宠物（存在、有基准图、不重复）后以其基准图作多张参考图调用 H3 edits，合照 1:1 / PK 16:9（1K），提示词前置多宠物身份锚定词 `PET_GROUP_IDENTITY_ANCHOR`，自定义描述缺省时用 `GROUP_MODE_PROMPTS`；复用宠物图片额度与并发上限；`GET /api/pets/groups` 列表、`DELETE /api/pets/groups/[id]` 删除并清理媒体
+    - 前端：`/pets` 宠物卡新增勾选，合照 / PK 海报分区含模式切换、可选描述、生成、分享链接、删除与 JSON 导出；PK 画面中央的「VS」是前端叠字（模型只负责留出空白构图）。`/share/group/[id]` 只读分享页（force-dynamic、uuid 链接、无鉴权）展示图片、参与宠物与描述，可下载
+    - 节日主题包：`lib/pet-templates.ts` 新增 `PET_SEASONAL_PROFESSIONS`（春节财神 / 圣诞老人 / 中秋玉兔 / 万圣节南瓜 / 毕业学士 / 新年舞狮），与 6 个常规模板同构；`findProfession` 同时查找两组，`professionSeq` 给出跨组唯一的媒体序号（节日 7—12），`/api/pets/[id]/cards` 改用之；`/pets/[id]` 职业卡 / 表情包 tab 新增「常规职业 / 节日主题」切换，一键生成与计数均随当前分组
+    - 测试先行：新增 `lib/pet-groups.test.ts`（校验 10 例、命名与清理纯函数、持久化 3 例）与节日模板 4 例；Red 22 例→Green，vitest 468 例全绿，lint / tsc / build 通过，README 同步
+    - 检视修复：合照数据读取改为「仅 ENOENT 视为空，损坏/权限错误显式上抛，畸形条目拒绝」，避免 `appendGroup` 静默覆盖历史；`deletePet` 调整为「先清理合照再写宠物」，避免宠物已删而合照悬空；合照落盘后写记录失败时补偿删除图片，避免孤儿文件；`deleteGroup` 路由显式转 500
+    - 已知边界：合照 `pet-groups.json` 与历史/宠物/用量同为无锁读改写，朋友规模并发可能小幅丢更新（个人工具可接受）；合照生成不幂等，客户端重试会重复生成并计费（同生图口径）；分享链接无鉴权、合照数据本地文件部署到 Serverless 会丢（同宠物分身口径）；删除宠物会连带删除其参与的合照；节日模板为固定数据数组，新增主题需改代码；PK 的 VS 字样仅前端叠加，下载原图不含字）

@@ -132,6 +132,16 @@ export function CloseIcon(props: IconProps) {
   );
 }
 
+export function CompareIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3v18" />
+      <path d="M8 7 4 12l4 5V7Z" />
+      <path d="m16 7 4 5-4 5V7Z" />
+    </Icon>
+  );
+}
+
 export function UploadIcon(props: IconProps) {
   return (
     <Icon {...props}>

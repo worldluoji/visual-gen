@@ -7,10 +7,13 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "reac
 import { VIDEO_POLL_INTERVAL_MS } from "@/lib/video";
 import {
   PET_ACTIONS,
+  PET_CUSTOM_PROMPT_MAX_LENGTH,
   PET_PROFESSIONS,
+  PET_SEASONAL_PROFESSIONS,
   PRELOAD_ACTIONS,
   memeCaption,
 } from "@/lib/pet-templates";
+import { MEME_CAPTION_MAX_LENGTH, normalizeMemeCaption } from "@/lib/pet-caption";
 import { scoreDataUrl } from "@/lib/pet-clarity-browser";
 import { PET_NAME_MAX_LENGTH, isPetBusy, type Pet } from "@/lib/pet-types";
 import { CopyLinkButton } from "@/components/copy-link-button";
@@ -79,6 +82,13 @@ export default function PetDetailPage({
     done: number;
     total: number;
   } | null>(null);
+  // 表情包文案仅在下载时合成，纯客户端草稿，不需要入库
+  const [captionDrafts, setCaptionDrafts] = useState<Record<string, string>>({});
+  // 自定义模板描述草稿：生成时随请求发送，不写入宠物记录
+  const [promptDrafts, setPromptDrafts] = useState<Record<string, string>>({});
+  const [templateSet, setTemplateSet] = useState<"core" | "seasonal">("core");
+  const activeProfessions =
+    templateSet === "core" ? PET_PROFESSIONS : PET_SEASONAL_PROFESSIONS;
   const preloadStarted = useRef(false);
 
   const refresh = useCallback(() => {
@@ -183,8 +193,16 @@ export default function PetDetailPage({
         kind === "base"
           ? `/api/pets/${id}/base`
           : `/api/pets/${id}/cards`;
+      const customPrompt =
+        kind === "base" ? "" : (promptDrafts[templateId] ?? "").trim();
       const body =
-        kind === "base" ? {} : { templateId, variant: kind };
+        kind === "base"
+          ? {}
+          : {
+              templateId,
+              variant: kind,
+              ...(customPrompt ? { customPrompt } : {}),
+            };
       const res = await fetch(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -205,7 +223,7 @@ export default function PetDetailPage({
   }
 
   async function generateAll(kind: "card" | "meme") {
-    const targets = PET_PROFESSIONS.filter((p) => {
+    const targets = activeProfessions.filter((p) => {
       const card = pet?.cards.find((c) => c.templateId === p.id);
       return kind === "card" ? !card?.cardUrl : !card?.memeUrl;
     });
@@ -322,8 +340,9 @@ export default function PetDetailPage({
     managing,
     addingPhotos,
   });
-  const cardCount = pet.cards.filter((c) => c.cardUrl).length;
-  const memeCount = pet.cards.filter((c) => c.memeUrl).length;
+  const activeIds = activeProfessions.map((p) => p.id);
+  const cardCount = pet.cards.filter((c) => c.cardUrl && activeIds.includes(c.templateId)).length;
+  const memeCount = pet.cards.filter((c) => c.memeUrl && activeIds.includes(c.templateId)).length;
   const videoCount = pet.actions.filter((a) => a.videoUrl).length;
   const pendingCount = pet.actions.filter((a) => a.pendingTaskId).length;
   const stats = [
@@ -581,7 +600,7 @@ export default function PetDetailPage({
                 </h2>
                 <p className="section-subtitle">
                   {tab === "cards"
-                    ? "六个职业模板，每张卡片独立生成；点击图片可放大。"
+                    ? "常规职业与节日主题十二个模板，每张卡片独立生成；点击图片可放大。"
                     : "夸张表情版加中文文案，可直接下载分享。"}
                 </p>
               </div>
@@ -604,13 +623,30 @@ export default function PetDetailPage({
                     : `一键生成全部${tab === "cards" ? "职业卡" : "表情包"}`}
                 </button>
                 <span className="badge badge-neutral">
-                  {tab === "cards" ? cardCount : memeCount} / {PET_PROFESSIONS.length}
+                  {tab === "cards" ? cardCount : memeCount} / {activeProfessions.length}
                 </span>
               </div>
             </div>
 
+            <div className="tabs w-fit">
+              <button
+                type="button"
+                onClick={() => setTemplateSet("core")}
+                className={`tab ${templateSet === "core" ? "tab-active" : ""}`}
+              >
+                常规职业
+              </button>
+              <button
+                type="button"
+                onClick={() => setTemplateSet("seasonal")}
+                className={`tab ${templateSet === "seasonal" ? "tab-active" : ""}`}
+              >
+                节日主题
+              </button>
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {PET_PROFESSIONS.map((p) => {
+              {activeProfessions.map((p) => {
                 const card = pet.cards.find((c) => c.templateId === p.id);
                 const canGenerate = Boolean(pet.baseImage) && !busy;
                 return (
@@ -627,6 +663,20 @@ export default function PetDetailPage({
                             : "未生成"}
                       </span>
                     </div>
+
+                    <input
+                      value={promptDrafts[p.id] ?? ""}
+                      onChange={(e) =>
+                        setPromptDrafts((prev) => ({
+                          ...prev,
+                          [p.id]: e.target.value,
+                        }))
+                      }
+                      maxLength={PET_CUSTOM_PROMPT_MAX_LENGTH}
+                      placeholder="自定义生成描述（可选，留空用模板）"
+                      aria-label={`${p.name} 自定义生成描述`}
+                      className="field text-xs"
+                    />
 
                     {tab === "cards" ? (
                       <div className="grid grid-cols-2 gap-2">
@@ -655,10 +705,26 @@ export default function PetDetailPage({
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-2">
+                        <input
+                          value={captionDrafts[p.id] ?? ""}
+                          onChange={(e) =>
+                            setCaptionDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: e.target.value,
+                            }))
+                          }
+                          maxLength={MEME_CAPTION_MAX_LENGTH}
+                          placeholder={memeCaption(pet.name, p.name)}
+                          aria-label={`${p.name} 表情包文案`}
+                          className="field text-xs"
+                        />
                         {card?.memeUrl ? (
                           <MemeCard
                             src={card.memeUrl}
-                            caption={memeCaption(pet.name, p.name)}
+                            caption={normalizeMemeCaption(
+                              captionDrafts[p.id] ?? "",
+                              memeCaption(pet.name, p.name),
+                            )}
                             fileName={`${pet.name}-${p.name}-表情包.png`}
                           />
                         ) : (

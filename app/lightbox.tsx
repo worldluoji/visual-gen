@@ -6,6 +6,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CloseIcon,
+  CompareIcon,
   DownloadIcon,
   ImageIcon,
   VideoIcon,
@@ -19,6 +20,9 @@ interface LightboxProps {
   onUseAsReference: (url: string) => void;
   /** 提供则底部显示「生成视频」；仅对已入库的批次传入 */
   onGenerateVideo?: (index: number) => void;
+  /** 有参考图时提供，底部显示「对比参考图」 */
+  compareBefore?: string | null;
+  onCompare?: () => void;
 }
 
 export function Lightbox({
@@ -28,6 +32,8 @@ export function Lightbox({
   onClose,
   onUseAsReference,
   onGenerateVideo,
+  compareBefore,
+  onCompare,
 }: LightboxProps) {
   const total = images.length;
 
@@ -110,6 +116,15 @@ export function Lightbox({
         >
           <ImageIcon /> 作为参考图
         </button>
+        {compareBefore && onCompare && (
+          <button
+            type="button"
+            onClick={onCompare}
+            className="btn btn-secondary btn-sm"
+          >
+            <CompareIcon /> 对比参考图
+          </button>
+        )}
         {onGenerateVideo && (
           <button
             type="button"

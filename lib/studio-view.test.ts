@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { HistoryEntry } from "./storage";
 import {
   WAITING_STAGE_SEC,
+  appendReferenceImage,
+  collectReferenceImages,
   filterHistory,
   resolveLastRequest,
   waitingStage,
@@ -75,5 +77,74 @@ describe("waitingStage 等待阶段", () => {
     { sec: 600, want: "generating" },
   ])("等待 $sec 秒 => $want", ({ sec, want }) => {
     expect(waitingStage(sec)).toBe(want);
+  });
+});
+
+describe("appendReferenceImage 多图参考追加", () => {
+  const cases: {
+    name: string;
+    existing: string[];
+    image: string;
+    max: number;
+    want: string[];
+  }[] = [
+    { name: "空列表追加", existing: [], image: "a", max: 3, want: ["a"] },
+    { name: "追加到末尾", existing: ["a"], image: "b", max: 3, want: ["a", "b"] },
+    { name: "重复图片不追加", existing: ["a"], image: "a", max: 3, want: ["a"] },
+    { name: "空图片忽略", existing: ["a"], image: "", max: 3, want: ["a"] },
+    { name: "达到上限忽略", existing: ["a", "b"], image: "c", max: 2, want: ["a", "b"] },
+  ];
+
+  it.each(cases)("$name", ({ existing, image, max, want }) => {
+    const before = [...existing];
+    expect(appendReferenceImage(existing, image, max)).toEqual(want);
+    expect(existing).toEqual(before);
+  });
+});
+
+describe("collectReferenceImages 载入参数回填", () => {
+  const cases: {
+    name: string;
+    entry: Partial<HistoryEntry>;
+    want: string[];
+  }[] = [
+    { name: "无参考图返回空", entry: {}, want: [] },
+    {
+      name: "多图字段优先",
+      entry: {
+        referenceImages: ["/generated/90-0.png", "/generated/89-0.jpg"],
+        referenceImage: "/generated/88-0.png",
+      },
+      want: ["/generated/90-0.png", "/generated/89-0.jpg"],
+    },
+    {
+      name: "旧记录用单图字段",
+      entry: { referenceImage: "/generated/88-0.png" },
+      want: ["/generated/88-0.png"],
+    },
+    {
+      name: "空数组回退旧字段，非法与重复路径被过滤",
+      entry: {
+        referenceImages: [],
+        referenceImage: "/generated/88-0.png",
+      },
+      want: ["/generated/88-0.png"],
+    },
+    {
+      name: "远端与视频路径被过滤，重复去重",
+      entry: {
+        referenceImages: [
+          "https://x/a.png",
+          "/generated/90-0.mp4",
+          "/generated/90-0.png",
+          "/generated/90-0.png",
+        ],
+      },
+      want: ["/generated/90-0.png"],
+    },
+  ];
+
+  it.each(cases)("$name", ({ entry, want }) => {
+    expect(collectReferenceImages(entry as HistoryEntry)).toEqual(want);
   });
 });

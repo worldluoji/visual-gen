@@ -10,6 +10,7 @@ import {
   attachVideoTaskToHistory,
   attachVideoToHistory,
   clearVideoTaskFromHistory,
+  collectHistoryReferences,
   deleteHistoryEntry,
   hasFinalizedVideo,
   isLocalGeneratedPath,
@@ -18,6 +19,7 @@ import {
   parseImageDataUrl,
   readHistory,
   resolveHistoryReference,
+  resolveHistoryReferences,
   saveDataUrlImage,
   setHistoryPin,
   toLocalImageName,
@@ -631,6 +633,31 @@ describe("deleteHistoryEntry", () => {
     expect(await fileExists(join(genDir, "90-0.png"))).toBe(false);
     expect(await fileExists(join(genDir, "100-1.png"))).toBe(true);
   });
+
+  it("删除条目时逐张清理多参考图，保留被其他条目共享的", async () => {
+    await appendHistory(
+      makeEntry({
+        id: "a",
+        referenceImages: ["/generated/90-0.png", "/generated/89-0.png"],
+        images: [{ localUrl: "/generated/100-1.png", remoteUrl: "https://x/1.png" }],
+      }),
+      file,
+      50,
+      genDir,
+    );
+    await appendHistory(
+      makeEntry({ id: "b", referenceImages: ["/generated/89-0.png"] }),
+      file,
+      50,
+      genDir,
+    );
+    await writeFile(join(genDir, "90-0.png"), "owned");
+    await writeFile(join(genDir, "89-0.png"), "shared");
+
+    expect(await deleteHistoryEntry("a", file, genDir)).toBe(true);
+    expect(await fileExists(join(genDir, "90-0.png"))).toBe(false);
+    expect(await fileExists(join(genDir, "89-0.png"))).toBe(true);
+  });
 });
 
 describe("appendHistory 截断文件清理", () => {
@@ -711,6 +738,28 @@ describe("appendHistory 截断文件清理", () => {
     );
     expect(await fileExists(join(genDir, "90-0.png"))).toBe(false);
     expect(await fileExists(join(genDir, "100-1.png"))).toBe(true);
+  });
+
+  it("多张参考图逐张按共享引用清理：被保留条目引用的不删", async () => {
+    await writeFile(join(genDir, "90-0.png"), "owned");
+    await writeFile(join(genDir, "89-0.png"), "shared");
+    await appendHistory(
+      makeEntry({
+        id: "old",
+        referenceImages: ["/generated/90-0.png", "/generated/89-0.png"],
+      }),
+      file,
+      1,
+      genDir,
+    );
+    await appendHistory(
+      makeEntry({ id: "new", referenceImages: ["/generated/89-0.png"] }),
+      file,
+      1,
+      genDir,
+    );
+    expect(await fileExists(join(genDir, "90-0.png"))).toBe(false);
+    expect(await fileExists(join(genDir, "89-0.png"))).toBe(true);
   });
 
   it("清理目录不存在时不抛错，不影响写入", async () => {
@@ -862,6 +911,158 @@ describe("resolveHistoryReference", () => {
     expect(
       (await readFile(join(dir, `${TIMESTAMP}-0.jpg`))).equals(SAMPLE_BYTES),
     ).toBe(true);
+  });
+});
+
+describe("collectHistoryReferences", () => {
+  const cases: {
+    name: string;
+    entry: Partial<HistoryEntry>;
+    want: string[];
+  }[] = [
+    { name: "无参考图返回空", entry: {}, want: [] },
+    {
+      name: "旧单图字段兼容",
+      entry: { referenceImage: "/generated/90-0.png" },
+      want: ["/generated/90-0.png"],
+    },
+    {
+      name: "多图按原顺序",
+      entry: {
+        referenceImages: [
+          "/generated/90-0.png",
+          "/generated/89-0.jpg",
+          "/generated/88-0.webp",
+        ],
+      },
+      want: ["/generated/90-0.png", "/generated/89-0.jpg", "/generated/88-0.webp"],
+    },
+    {
+      name: "新旧字段并存时去重且旧字段补在末尾",
+      entry: {
+        referenceImages: ["/generated/90-0.png", "/generated/89-0.png"],
+        referenceImage: "/generated/88-0.png",
+      },
+      want: [
+        "/generated/90-0.png",
+        "/generated/89-0.png",
+        "/generated/88-0.png",
+      ],
+    },
+    {
+      name: "旧字段与多图重复时不重复计入",
+      entry: {
+        referenceImages: ["/generated/90-0.png"],
+        referenceImage: "/generated/90-0.png",
+      },
+      want: ["/generated/90-0.png"],
+    },
+    {
+      name: "非法路径与远端 URL 被忽略",
+      entry: {
+        referenceImages: [
+          "../../etc/passwd",
+          "https://example.com/a.png",
+          "/generated/90-0.png",
+          42 as unknown as string,
+        ],
+      },
+      want: ["/generated/90-0.png"],
+    },
+    {
+      name: "视频路径混入参考图字段也被忽略",
+      entry: { referenceImages: ["/generated/90-0.mp4"] },
+      want: [],
+    },
+    {
+      name: "非数组的 referenceImages 被忽略",
+      entry: { referenceImages: "/generated/90-0.png" as unknown as string[] },
+      want: [],
+    },
+  ];
+
+  it.each(cases)("$name", ({ entry, want }) => {
+    expect(collectHistoryReferences(makeEntry(entry))).toEqual(want);
+  });
+});
+
+describe("resolveHistoryReferences", () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "visual-gen-multi-ref-"));
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function dataUrl(byte: number): Promise<string> {
+    return `data:image/png;base64,${Buffer.from([byte, 0x01, 0x02]).toString("base64")}`;
+  }
+
+  // 生产用进程级唯一序号；测试注入确定性分配器以免相互干扰
+  function allocator(): () => number {
+    let seq = 100000;
+    return () => ++seq;
+  }
+
+  it("多张上传图分别落盘，本地路径保留，远端与非图片被丢弃", async () => {
+    const first = await dataUrl(1);
+    const second = await dataUrl(2);
+    const result = await resolveHistoryReferences(
+      [first, "/generated/77-1.jpg", second, "https://example.com/a.png", "bad"],
+      TIMESTAMP,
+      dir,
+      allocator(),
+    );
+    expect(result).toEqual([
+      `/generated/${TIMESTAMP}-100001.png`,
+      "/generated/77-1.jpg",
+      `/generated/${TIMESTAMP}-100002.png`,
+    ]);
+    expect(await fileExists(join(dir, `${TIMESTAMP}-100001.png`))).toBe(true);
+    expect(await fileExists(join(dir, `${TIMESTAMP}-100002.png`))).toBe(true);
+  });
+
+  it("相同入参只落盘一次，顺序按首次出现", async () => {
+    const first = await dataUrl(1);
+    const second = await dataUrl(2);
+    const result = await resolveHistoryReferences(
+      [first, first, second, second],
+      TIMESTAMP,
+      dir,
+      allocator(),
+    );
+    expect(result).toEqual([
+      `/generated/${TIMESTAMP}-100001.png`,
+      `/generated/${TIMESTAMP}-100002.png`,
+    ]);
+  });
+
+  it("不同请求时间戳相同时也不覆盖彼此的参考图文件", async () => {
+    const allocate = allocator();
+    const first = await resolveHistoryReferences(
+      [await dataUrl(1), await dataUrl(2)],
+      TIMESTAMP,
+      dir,
+      allocate,
+    );
+    const second = await resolveHistoryReferences(
+      [await dataUrl(3), await dataUrl(4)],
+      TIMESTAMP,
+      dir,
+      allocate,
+    );
+    expect(new Set([...first, ...second]).size).toBe(4);
+    for (const path of [...first, ...second]) {
+      const name = path.split("/").pop()!;
+      expect(await fileExists(join(dir, name))).toBe(true);
+    }
+  });
+
+  it("无参考图时返回空数组", async () => {
+    expect(await resolveHistoryReferences([], TIMESTAMP, dir)).toEqual([]);
   });
 });
 

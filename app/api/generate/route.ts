@@ -9,7 +9,7 @@ import {
   appendHistory,
   isLocalGeneratedPath,
   localReferenceToDataUrl,
-  resolveHistoryReference,
+  resolveHistoryReferences,
   saveGeneratedFile,
   toLocalImageName,
   type GeneratedImage,
@@ -112,16 +112,18 @@ export async function POST(request: Request) {
       }),
     );
 
-    // 参考图入库用原始入参（本地路径直接保留；上传的 Data URL 落盘）；
-    // 失败不阻断，仅丢参考图记录
-    const rawRefFile = rawParams.images?.[0];
-    let referenceImage: string | undefined;
-    if (typeof rawRefFile === "string" && rawRefFile !== "") {
-      try {
-        referenceImage = await resolveHistoryReference(rawRefFile, timestamp);
-      } catch (err) {
-        console.warn("参考图入库失败，跳过", err);
-      }
+    // 参考图入库用原始入参（本地路径直接保留；上传的 Data URL 逐张落盘）；
+    // 失败不阻断，仅丢参考图记录；保留旧单图字段以兼容既有 UI 与历史记录
+    const rawRefs = Array.isArray(rawParams.images)
+      ? rawParams.images.filter(
+          (image): image is string => typeof image === "string" && image !== "",
+        )
+      : [];
+    let referenceImages: string[] = [];
+    try {
+      referenceImages = await resolveHistoryReferences(rawRefs, timestamp);
+    } catch (err) {
+      console.warn("参考图入库失败，跳过", err);
     }
 
     const entry: HistoryEntry = {
@@ -135,7 +137,12 @@ export async function POST(request: Request) {
       n: params.n,
       images,
       failedCount: result.failedCount,
-      ...(referenceImage ? { referenceImage } : {}),
+      ...(referenceImages.length > 0
+        ? {
+            referenceImages,
+            referenceImage: referenceImages[0],
+          }
+        : {}),
     };
     await appendHistory(entry);
     await recordUsage("images", result.successCount);

@@ -1,5 +1,6 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { deleteGroupsForPet } from "./pet-groups";
 import { GENERATED_DIR } from "./storage";
 import { VIDEO_POLL_TIMEOUT_MS } from "./video";
 import type { Pet, PetActionState, PetCard, PetPhoto } from "./pet-types";
@@ -227,6 +228,13 @@ export async function deletePet(
     return false;
   }
   const [removed] = pets.splice(index, 1);
+  // 先清理引用该宠物的合照，再写宠物数据：中途失败时最坏是宠物还在、合照已删，
+  // 不会出现「宠物已删但合照仍引用它」的悬空记录
+  await deleteGroupsForPet(
+    petId,
+    join(dirname(petsFile), "pet-groups.json"),
+    generatedDir,
+  );
   await writePets(pets, petsFile);
   for (const name of collectPetMediaFileNames(removed)) {
     try {

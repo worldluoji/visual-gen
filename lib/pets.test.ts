@@ -1,9 +1,10 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PetActionState } from "./pet-types";
 import { VIDEO_POLL_TIMEOUT_MS } from "./video";
+import { appendGroup, makeGroup, readGroups } from "./pet-groups";
 import {
   PET_MEDIA_FILE_RE,
   addPetPhotos,
@@ -384,6 +385,27 @@ describe("宠物生命周期：媒体收集 / 删除 / 改名 / 补照片", () =
     expect((await readPets(petsFile)).map((p) => p.id)).toEqual([OTHER_ID]);
     await expect(readFile(join(generatedDir, own), "utf-8")).rejects.toThrow();
     expect(await readFile(join(generatedDir, other), "utf-8")).toBe("b");
+  });
+
+  it("deletePet 连带清理引用该宠物的合照记录与媒体", async () => {
+    await upsertPet(samplePet(), petsFile);
+    const groupsFile = join(dirname(petsFile), "pet-groups.json");
+    await appendGroup(
+      makeGroup({
+        id: "g1",
+        createdAt: 1,
+        petIds: [PET_ID, OTHER_ID],
+        mode: "photo",
+        imageUrl: "/generated/group-g1-1.png",
+        prompt: "合照",
+      }),
+      groupsFile,
+    );
+    await writeFile(join(generatedDir, "group-g1-1.png"), "group");
+
+    expect(await deletePet(PET_ID, petsFile, generatedDir)).toBe(true);
+    expect(await readGroups(groupsFile)).toEqual([]);
+    await expect(readFile(join(generatedDir, "group-g1-1.png"))).rejects.toThrow();
   });
 
   it("deletePet 条目不存在返回 false 且不写文件", async () => {

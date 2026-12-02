@@ -22,6 +22,7 @@ import {
 } from "@/lib/video-tasks";
 import { VideoDialog, type VideoSubmitRequest } from "@/app/video-dialog";
 import { Lightbox } from "@/app/lightbox";
+import { CompareSlider } from "@/components/compare-slider";
 import {
   AREAS,
   ASPECT_RATIOS,
@@ -33,6 +34,7 @@ import {
   N_MAX,
   N_MIN,
   REFERENCE_MAX_BYTES,
+  REFERENCE_MAX_COUNT,
   STYLE_MAX_LENGTH,
   STYLE_PRESETS,
   STYLE_SAMPLE_IMAGES,
@@ -49,11 +51,23 @@ import {
   parsePromptDraft,
   storageGet,
   storageSet,
+  type ImageFormPrefs,
 } from "@/lib/prefs";
+import {
+  RECIPE_NAME_MAX_LENGTH,
+  addRecipe,
+  loadRecipes,
+  makeRecipe,
+  removeRecipe,
+  saveRecipes,
+  type Recipe,
+} from "@/lib/recipe";
 import type { GeneratedImage, HistoryEntry } from "@/lib/storage";
 import type { UsageDay } from "@/lib/usage";
 import { PROMPT_TEMPLATES, recentPrompts } from "@/lib/prompt-templates";
 import {
+  appendReferenceImage,
+  collectReferenceImages,
   filterHistory,
   resolveLastRequest,
   waitingStage,
@@ -64,6 +78,8 @@ import {
 } from "@/lib/usage-limits";
 import {
   ArrowRightIcon,
+  CloseIcon,
+  CompareIcon,
   DownloadIcon,
   ImageIcon,
   PawIcon,
@@ -123,7 +139,7 @@ export default function StudioPage() {
   const [customStyle, setCustomStyle] = useState(DEFAULT_IMAGE_PREFS.customStyle);
   // 偏好回读放在 mount 后而非 useState 初值：避免 SSR 首帧与服务端 HTML 不一致
   const [prefsReady, setPrefsReady] = useState(false);
-  const [refImage, setRefImage] = useState<string | null>(null);
+  const [refImages, setRefImages] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [enhanceLoading, setEnhanceLoading] = useState(false);
@@ -149,6 +165,11 @@ export default function StudioPage() {
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [videoTasks, setVideoTasks] = useState<Record<string, VideoTask>>({});
   const [usage, setUsage] = useState<UsageDay | null>(null);
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [recipeNameDraft, setRecipeNameDraft] = useState("");
+  const [compare, setCompare] = useState<{ before: string; after: string } | null>(
+    null,
+  );
 
   const refreshUsage = useCallback(() => {
     fetch("/api/usage")
@@ -204,6 +225,7 @@ export default function StudioPage() {
       setStyleChoice(prefs.styleChoice);
       setCustomStyle(prefs.customStyle);
       setPrompt(parsePromptDraft(storageGet(DRAFT_KEY)));
+      setRecipes(loadRecipes());
       setPrefsReady(true);
     });
     return () => {
@@ -238,6 +260,66 @@ export default function StudioPage() {
     setEnhancedPrompt(null);
   }
 
+  function currentPrefs(): ImageFormPrefs {
+    return { model, aspectRatio, area, n, styleChoice, customStyle };
+  }
+
+  function handleSaveRecipe() {
+    const recipe = makeRecipe(
+      crypto.randomUUID(),
+      recipeNameDraft,
+      prompt,
+      currentPrefs(),
+    );
+    if (!recipe) {
+      setError("请先填写配方名称");
+      return;
+    }
+    const next = addRecipe(recipes, recipe);
+    setRecipes(next);
+    saveRecipes(next);
+    setRecipeNameDraft("");
+    setError(null);
+  }
+
+  function handleApplyRecipe(recipe: Recipe) {
+    updatePrompt(recipe.prompt);
+    setModel(recipe.prefs.model);
+    setAspectRatio(recipe.prefs.aspectRatio);
+    setArea(recipe.prefs.area);
+    setN(recipe.prefs.n);
+    setStyleChoice(recipe.prefs.styleChoice);
+    setCustomStyle(recipe.prefs.customStyle);
+    setError(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleDeleteRecipe(id: string) {
+    const next = removeRecipe(recipes, id);
+    setRecipes(next);
+    saveRecipes(next);
+  }
+
+  function lightboxReference(): string | undefined {
+    const entry = lightbox?.historyId
+      ? history.find((e) => e.id === lightbox.historyId)
+      : undefined;
+    return (entry ? collectReferenceImages(entry)[0] : undefined) ?? refImages[0];
+  }
+
+  useEffect(() => {
+    if (!compare) {
+      return;
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setCompare(null);
+      }
+    }
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [compare]);
+
   useEffect(() => {
     if (!loading) {
       return;
@@ -268,33 +350,55 @@ export default function StudioPage() {
     }
   }, [loading, images]);
 
-  function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
+  function readReferenceFile(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(new Error("读取参考图失败，请重试"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
     setError(null);
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     // 清空 input，允许移除后再次选择同一文件
     e.target.value = "";
-    if (!file) {
-      setRefImage(null);
+    if (files.length === 0) {
       return;
     }
-    if (
-      file.type !== "image/jpeg" &&
-      file.type !== "image/png" &&
-      file.type !== "image/webp"
-    ) {
-      setRefImage(null);
-      setError("参考图仅支持 JPG / PNG / WebP 格式");
+    const accepted: string[] = [];
+    for (const file of files) {
+      if (
+        file.type !== "image/jpeg" &&
+        file.type !== "image/png" &&
+        file.type !== "image/webp"
+      ) {
+        setError("参考图仅支持 JPG / PNG / WebP 格式");
+        continue;
+      }
+      if (file.size > REFERENCE_MAX_BYTES) {
+        setError("参考图不能超过 10MB");
+        continue;
+      }
+      try {
+        accepted.push(await readReferenceFile(file));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "读取参考图失败，请重试");
+      }
+    }
+    if (accepted.length === 0) {
       return;
     }
-    if (file.size > REFERENCE_MAX_BYTES) {
-      setRefImage(null);
-      setError("参考图不能超过 10MB");
+    let next = refImages;
+    for (const url of accepted) {
+      next = appendReferenceImage(next, url, REFERENCE_MAX_COUNT);
+    }
+    if (next.length === refImages.length) {
+      setError(`参考图最多 ${REFERENCE_MAX_COUNT} 张，重复的会被忽略`);
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => setRefImage(reader.result as string);
-    reader.onerror = () => setError("读取参考图失败，请重试");
-    reader.readAsDataURL(file);
+    setRefImages(next);
   }
 
   async function runGeneration(request: GenerateRequest, keepRequest = false) {
@@ -350,7 +454,7 @@ export default function StudioPage() {
           ? customStyle.trim()
           : styleChoice,
       ...(isEnhanced ? { disablePromptEnhanced: true } : {}),
-      ...(refImage ? { images: [refImage] } : {}),
+      ...(refImages.length > 0 ? { images: refImages } : {}),
     });
   }
 
@@ -373,7 +477,7 @@ export default function StudioPage() {
           // 连风格一起送增强，增强结果里自然保留风格意图
           prompt: composePrompt(prompt, effectiveStyle),
           aspectRatio,
-          ...(refImage ? { images: [refImage] } : {}),
+          ...(refImages.length > 0 ? { images: refImages } : {}),
         }),
       });
       const data = await res.json();
@@ -394,7 +498,16 @@ export default function StudioPage() {
 
   function handleUseAsReference(imageUrl: string) {
     setError(null);
-    setRefImage(imageUrl);
+    const next = appendReferenceImage(refImages, imageUrl, REFERENCE_MAX_COUNT);
+    if (next.length === refImages.length) {
+      setError(
+        refImages.includes(imageUrl)
+          ? "该图片已在参考图中"
+          : `参考图最多 ${REFERENCE_MAX_COUNT} 张`,
+      );
+      return;
+    }
+    setRefImages(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -410,8 +523,8 @@ export default function StudioPage() {
     setAspectRatio(entry.aspectRatio);
     setArea(entry.area ?? DEFAULT_AREA);
     setN(entry.n);
-    // 旧记录无参考图字段，也要清掉当前残留，避免「以为带了参考图」
-    setRefImage(entry.referenceImage ?? null);
+    // 旧记录只有单图字段，也要清掉当前残留，避免「以为带了参考图」
+    setRefImages(collectReferenceImages(entry));
     if (entry.style && (STYLE_PRESETS as readonly string[]).includes(entry.style)) {
       setStyleChoice(entry.style);
     } else if (entry.style) {
@@ -869,6 +982,54 @@ export default function StudioPage() {
           )}
         </div>
 
+        <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface-muted/60 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted">我的配方</span>
+            <input
+              value={recipeNameDraft}
+              onChange={(e) => setRecipeNameDraft(e.target.value)}
+              maxLength={RECIPE_NAME_MAX_LENGTH}
+              placeholder="给当前描述与参数起个名字"
+              aria-label="配方名称"
+              className="field !w-auto flex-1 !py-1.5 text-xs"
+            />
+            <button
+              type="button"
+              onClick={handleSaveRecipe}
+              className="btn btn-secondary btn-sm"
+            >
+              保存配方
+            </button>
+          </div>
+          {recipes.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {recipes.map((r) => (
+                <span key={r.id} className="chip gap-1.5">
+                  <button
+                    type="button"
+                    disabled={loading}
+                    title={r.prompt}
+                    onClick={() => handleApplyRecipe(r)}
+                    className="max-w-40 truncate"
+                  >
+                    {r.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`删除配方 ${r.name}`}
+                    onClick={() => handleDeleteRecipe(r.id)}
+                    className="text-muted hover:text-danger"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-faint">保存常用描述与参数组合，下次一键套用。</p>
+          )}
+        </div>
+
         <div className="field-row">
           <label className="flex flex-col gap-2 text-sm text-soft">
             模型
@@ -1027,35 +1188,63 @@ export default function StudioPage() {
         )}
 
         <div className="flex flex-col gap-3">
-          <span className="text-sm font-medium text-soft">参考图（可选，上传后即为图生图）</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-soft">
+              参考图（可选，最多 {REFERENCE_MAX_COUNT} 张，上传后即为图生图）
+            </span>
+            {refImages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setRefImages([])}
+                className="btn btn-ghost btn-sm"
+              >
+                清空参考图
+              </button>
+            )}
+          </div>
           <label className="dropzone !py-5">
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              onChange={handleFileSelect}
+              multiple
+              onChange={(e) => void handleFileSelect(e)}
               className="hidden"
             />
             <span className="dropzone-icon">
               <ImageIcon style={{ fontSize: "1.3rem" }} />
             </span>
-            <span className="text-sm font-medium">上传一张参考图</span>
+            <span className="text-sm font-medium">上传参考图（可多选）</span>
             <span className="text-xs text-muted">
-              JPG / PNG / WebP · 小于 10MB · 主体越清晰，效果越好
+              JPG / PNG / WebP · 每张小于 10MB · 多图分别锚定主体与风格
             </span>
           </label>
-          {refImage && (
-            <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-muted/60 p-2">
-              <div className="media-frame h-16 w-16 shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={refImage} alt="参考图预览" />
-              </div>
-              <button
-                type="button"
-                onClick={() => setRefImage(null)}
-                className="btn btn-ghost btn-sm"
-              >
-                移除参考图
-              </button>
+          {refImages.length > 0 && (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {refImages.map((url, i) => (
+                <div key={`${url.slice(-32)}-${i}`} className="relative">
+                  <div className="media-frame aspect-square w-full">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt={`参考图 ${i + 1}`}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRefImages(refImages.filter((_, index) => index !== i))
+                    }
+                    aria-label={`移除参考图 ${i + 1}`}
+                    className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-sm text-white hover:bg-black"
+                  >
+                    ×
+                  </button>
+                  <span className="badge badge-neutral absolute bottom-1 left-1">
+                    {i + 1}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -1192,6 +1381,20 @@ export default function StudioPage() {
                     >
                       <ImageIcon /> 作为参考图
                     </button>
+                    {refImages.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCompare({
+                            before: refImages[0],
+                            after: img.localUrl,
+                          })
+                        }
+                        className="icon-link"
+                      >
+                        <CompareIcon /> 对比参考图
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={
@@ -1523,7 +1726,43 @@ export default function StudioPage() {
                 }
               : undefined
           }
+          compareBefore={lightboxReference()}
+          onCompare={() => {
+            const before = lightboxReference();
+            if (before) {
+              setCompare({
+                before,
+                after: lightbox.images[lightbox.index].localUrl,
+              });
+            }
+            setLightbox(null);
+          }}
         />
+      )}
+
+      {compare && (
+        <div
+          className="modal-backdrop flex-col gap-4"
+          onClick={() => setCompare(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="参考图对比"
+        >
+          <div
+            className="w-full max-w-[92vw]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <CompareSlider before={compare.before} after={compare.after} />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCompare(null)}
+            className="btn btn-ghost btn-sm text-zinc-300"
+          >
+            <CloseIcon /> 关闭对比
+          </button>
+          <span className="text-[0.7rem] text-zinc-500">拖动滑块对比 · ESC 关闭</span>
+        </div>
       )}
 
       {dialogTarget && (

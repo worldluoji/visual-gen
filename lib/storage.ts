@@ -1,6 +1,7 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Area, AspectRatio, Model } from "./minimax";
+import { GENERATED_IMAGE_PATH_RE } from "./pet-types";
 
 export const GENERATED_DIR = join(process.cwd(), "public", "generated");
 export const HISTORY_FILE = join(process.cwd(), "data", "history.json");
@@ -20,8 +21,7 @@ const EXTENSION_MIME: Record<ImageExtension, string> = {
   webp: "image/webp",
 };
 
-// 严格匹配 <时间戳>-<序号>.<扩展名>，天然排除路径穿越与非法字符
-const GENERATED_FILE_RE = /^\/generated\/(\d+-\d+\.(?:png|jpe?g|webp))$/;
+// 图片路径正则由 pet-types 单一事实来源提供，与客户端回填口径一致
 
 // 媒体版含 mp4，仅用于文件清理；参考图转换绝不能接受视频，故与上面分开
 export const GENERATED_MEDIA_FILE_RE =
@@ -59,6 +59,8 @@ export interface HistoryEntry {
   pinned?: boolean;
   /** 图生图参考图的本地落盘路径；载入参数时回填。可能与其他条目共享同一文件 */
   referenceImage?: string;
+  /** 多图参考的本地落盘路径（新旧字段并存时以此为准，referenceImage 兼容旧记录） */
+  referenceImages?: string[];
 }
 
 function extensionFromUrl(url: string): ImageExtension {
@@ -145,6 +147,15 @@ export async function saveDataUrlImage(
 }
 
 const REFERENCE_HISTORY_SEQ = 0;
+// 多图参考从 100000 起分配序号，避开同批生成图的 1..10；
+// 进程级单调计数保证相邻时间戳的不同请求也不会覆盖彼此文件
+const REFERENCE_SEQ_BASE = 100_000;
+let referenceSeqCounter = 0;
+
+function allocateReferenceSeq(): number {
+  referenceSeqCounter += 1;
+  return REFERENCE_SEQ_BASE + referenceSeqCounter;
+}
 
 /** 为历史记录归一化参考图：本地路径直接保留，上传 Data URL 落盘后返回路径，
  *  其余（如落盘失败回退的远端 URL）返回 undefined 不入库 */
@@ -152,6 +163,7 @@ export async function resolveHistoryReference(
   imageFile: string,
   timestamp: number,
   generatedDir: string = GENERATED_DIR,
+  seq: number = REFERENCE_HISTORY_SEQ,
 ): Promise<string | undefined> {
   if (isLocalGeneratedPath(imageFile)) {
     return imageFile;
@@ -162,10 +174,62 @@ export async function resolveHistoryReference(
       timestamp,
       generatedDir,
       Number.POSITIVE_INFINITY,
-      REFERENCE_HISTORY_SEQ,
+      seq,
     );
   }
   return undefined;
+}
+
+/**
+ * 多图参考批量入库：本地路径原样保留，上传 Data URL 逐张落盘。
+ * 上传图以 {ts}-{100001..}.ext 命名，与生成图及单图参考（seq=0）均不撞名；
+ * 相同入参只落盘一次，远端 URL / 非法字符串直接丢弃。
+ */
+export async function resolveHistoryReferences(
+  imageFiles: readonly string[],
+  timestamp: number,
+  generatedDir: string = GENERATED_DIR,
+  allocateSeq: () => number = allocateReferenceSeq,
+): Promise<string[]> {
+  const seen = new Set<string>();
+  const resolved: string[] = [];
+  for (const file of imageFiles) {
+    if (typeof file !== "string" || file === "" || seen.has(file)) {
+      continue;
+    }
+    seen.add(file);
+    const value = await resolveHistoryReference(
+      file,
+      timestamp,
+      generatedDir,
+      IMAGE_DATA_URL_RE.test(file) ? allocateSeq() : REFERENCE_HISTORY_SEQ,
+    );
+    if (value) {
+      resolved.push(value);
+    }
+  }
+  return resolved;
+}
+
+/** 汇总条目的参考图本地路径（新数组优先 + 旧单图字段兜底），仅保留规范路径并去重 */
+export function collectHistoryReferences(entry: HistoryEntry): string[] {
+  const multi = Array.isArray(entry.referenceImages)
+    ? entry.referenceImages
+    : [];
+  const all = [...multi, ...(entry.referenceImage ? [entry.referenceImage] : [])];
+  const seen = new Set<string>();
+  const paths: string[] = [];
+  for (const path of all) {
+    if (
+      typeof path === "string" &&
+      GENERATED_IMAGE_PATH_RE.test(path) &&
+      !seen.has(path)
+    ) {
+      seen.add(path);
+      paths.push(path);
+    }
+  }
+  return paths;
 }
 
 /** 续生记录：单图批次，图片即上一段视频的尾帧，模型/宽高比/风格继承来源 */
@@ -198,14 +262,14 @@ export function makeContinuationEntry(args: {
 }
 
 export function isLocalGeneratedPath(path: string): boolean {
-  return GENERATED_FILE_RE.test(path);
+  return GENERATED_IMAGE_PATH_RE.test(path);
 }
 
 export async function localReferenceToDataUrl(
   path: string,
   generatedDir: string = GENERATED_DIR,
 ): Promise<string> {
-  const match = GENERATED_FILE_RE.exec(path);
+  const match = GENERATED_IMAGE_PATH_RE.exec(path);
   if (!match) {
     throw new Error("参考图路径不合法，仅允许本系统生成的图片");
   }
@@ -254,11 +318,11 @@ function collectEntryFileNames(entry: HistoryEntry): string[] {
       }
     }
   }
-  const refMatch = entry.referenceImage
-    ? GENERATED_MEDIA_FILE_RE.exec(entry.referenceImage)
-    : null;
-  if (refMatch) {
-    names.push(refMatch[1]);
+  for (const path of collectHistoryReferences(entry)) {
+    const match = GENERATED_MEDIA_FILE_RE.exec(path);
+    if (match) {
+      names.push(match[1]);
+    }
   }
   return names;
 }

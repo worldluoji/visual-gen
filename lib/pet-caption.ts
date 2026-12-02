@@ -1,4 +1,13 @@
 // 中文字幕在浏览器用 canvas 叠加（模型画中文不可靠），导出即带文案
+export const MEME_CAPTION_MAX_LENGTH = 30;
+
+/** 自定义文案回退与截断：空文案用默认，避免下载出无字图 */
+export function normalizeMemeCaption(raw: string, fallback: string): string {
+  const trimmed = raw.trim();
+  const value = trimmed === "" ? fallback.trim() : trimmed;
+  return (value === "" ? fallback : value).slice(0, MEME_CAPTION_MAX_LENGTH);
+}
+
 export async function composeMemeDataUrl(
   imageUrl: string,
   caption: string,

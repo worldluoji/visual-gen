@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { isJsonObject } from "@/lib/http";
 import { generateImages } from "@/lib/minimax";
 import {
-  composePetPrompt,
   findProfession,
-  PET_PROFESSIONS,
+  professionSeq,
+  selectPetPrompt,
+  validateCustomPetPrompt,
 } from "@/lib/pet-templates";
 import {
   findPet,
@@ -38,7 +39,17 @@ export async function POST(
   if (!isJsonObject(body)) {
     return NextResponse.json({ error: "请求体必须是 JSON 对象" }, { status: 400 });
   }
-  const raw = body as { templateId?: unknown; variant?: unknown };
+  const raw = body as {
+    templateId?: unknown;
+    variant?: unknown;
+    customPrompt?: unknown;
+  };
+  const invalidPrompt = validateCustomPetPrompt(raw.customPrompt);
+  if (invalidPrompt) {
+    return NextResponse.json({ error: invalidPrompt }, { status: 400 });
+  }
+  const customPrompt =
+    typeof raw.customPrompt === "string" ? raw.customPrompt : undefined;
   const profession = findProfession(String(raw.templateId ?? ""));
   if (!profession) {
     return NextResponse.json({ error: "未知的职业模板" }, { status: 400 });
@@ -81,9 +92,7 @@ export async function POST(
     const result = await generateImages(
       {
         model: DEFAULT_MODEL,
-        prompt: composePetPrompt(
-          variant === "card" ? profession.cardPrompt : profession.memePrompt,
-        ),
+        prompt: selectPetPrompt(profession, variant, customPrompt),
         aspectRatio: SQUARE,
         area: CARD_AREA,
         n: 1,
@@ -93,7 +102,7 @@ export async function POST(
       quota.apiKey,
     );
     const remoteUrl = result.imageUrls[0];
-    const seq = PET_PROFESSIONS.findIndex((p) => p.id === profession.id) + 1;
+    const seq = professionSeq(profession.id);
     const fileName = petMediaFileName(
       id,
       variant,
